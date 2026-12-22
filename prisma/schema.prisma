@@ -1,0 +1,325 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum PerfilUsuario {
+  ADMIN_REDE
+  FARMACEUTICO_RT
+  FARMACEUTICO_SUBSTITUTO
+  BALCONISTA
+}
+
+enum TipoProduto {
+  INDUSTRIALIZADO
+  INSUMO_FARMACEUTICO
+  FORMULA_MANIPULADA
+}
+
+enum UnidadeMedida {
+  UN
+  G
+  MG
+  ML
+}
+
+enum ListaControlada {
+  A1
+  A2
+  A3
+  B1
+  B2
+  C1
+  C2
+  C3
+  C4
+  C5
+  AM
+  GLP1
+}
+
+enum TipoReceituario {
+  NOTIFICACAO_A
+  NOTIFICACAO_B
+  NOTIFICACAO_ESPECIAL
+  RECEITA_CONTROLE_ESPECIAL
+  RECEITA_ANTIMICROBIANO
+  RECEITA_DIGITAL_SNCR
+}
+
+enum ConselhoProfissional {
+  CRM
+  CRO
+  CRMV
+  RMS
+}
+
+enum TipoMovimentacao {
+  ENTRADA_NFE
+  ENTRADA_TRANSFERENCIA
+  SAIDA_VENDA
+  SAIDA_TRANSFERENCIA
+  PERDA_VENCIMENTO
+  PERDA_AVARIA
+  MANIPULACAO_CONSUMO
+  AJUSTE_INVENTARIO
+}
+
+enum StatusEnvioSNGPC {
+  RASCUNHO
+  PENDENTE_ENVIO
+  ENVIADO_AGUARDANDO_VALIDACAO
+  ACEITO_ANVISA
+  REJEITADO_ANVISA
+}
+
+model Farmacia {
+  id                       String    @id @default(uuid())
+  razaoSocial              String
+  nomeFantasia             String
+  cnpj                     String    @unique
+  inscricaoEstadual        String?
+  autorizacaoFuncionamento String?
+  autorizacaoEspecial      String?
+  uf                       String    @db.Char(2)
+  cidade                   String
+  endereco                 String
+  cep                      String
+  emailSngpc               String?
+  certificadoA1Base64      String?   @db.Text
+  senhaCertificado         String?
+  inventarioAberto         Boolean   @default(false)
+  dataAberturaInv          DateTime?
+  ativo                    Boolean   @default(true)
+  criadoEm                 DateTime  @default(now())
+  atualizadoEm             DateTime  @updatedAt
+
+  usuarios      Usuario[]
+  estoques      LoteEstoque[]
+  receitas      Receita[]
+  movimentacoes Movimentacao[]
+  enviosSngpc   EnvioSNGPC[]
+  notasFiscais  NotaFiscalEntrada[]
+}
+
+model Usuario {
+  id           String        @id @default(uuid())
+  farmaciaId   String
+  farmacia     Farmacia      @relation(fields: [farmaciaId], references: [id])
+  nome         String
+  email        String        @unique
+  cpf          String        @unique
+  senhaHash    String
+  perfil       PerfilUsuario @default(BALCONISTA)
+  crfNumero    String?
+  crfUf        String?       @db.Char(2)
+  ativo        Boolean       @default(true)
+  criadoEm     DateTime      @default(now())
+  atualizadoEm DateTime      @updatedAt
+
+  movimentacoes Movimentacao[]
+  enviosSngpc   EnvioSNGPC[]
+
+  @@index([farmaciaId])
+}
+
+model RegraSanitariaLista {
+  id                    String          @id @default(uuid())
+  lista                 ListaControlada @unique
+  descricao             String
+  diasValidadeReceita   Int
+  diasMaxTratamento     Int
+  maxCaixasOuAmpolas    Int?
+  exigeNotificacao      Boolean         @default(false)
+  tipoReceituarioPadrao TipoReceituario
+  exigeCid              Boolean         @default(false)
+  exigeDadosComprador   Boolean         @default(true)
+  exigeDadosPaciente    Boolean         @default(true)
+  atualizadoEm          DateTime        @updatedAt
+}
+
+model Produto {
+  id              String          @id @default(uuid())
+  tipo            TipoProduto     @default(INDUSTRIALIZADO)
+  registroMs      String?         @unique
+  codigoBarrasEan String?
+  dcbCodigo       String?
+  principioAtivo  String
+  nomeComercial   String
+  apresentacao    String
+  laboratorio     String?
+  listaControlada ListaControlada
+  unidadePadrao   UnidadeMedida   @default(UN)
+  fatorConversao  Decimal         @default(1) @db.Decimal(10, 4)
+  ativo           Boolean         @default(true)
+  criadoEm        DateTime        @default(now())
+
+  estoques        LoteEstoque[]
+  itensNotaFiscal ItemNotaFiscal[]
+
+  @@index([codigoBarrasEan])
+  @@index([principioAtivo])
+  @@index([nomeComercial])
+}
+
+model LoteEstoque {
+  id             String        @id @default(uuid())
+  farmaciaId     String
+  farmacia       Farmacia      @relation(fields: [farmaciaId], references: [id])
+  produtoId      String
+  produto        Produto       @relation(fields: [produtoId], references: [id])
+  numeroLote     String
+  dataFabricacao DateTime?
+  dataValidade   DateTime
+  unidadeMedida  UnidadeMedida @default(UN)
+  saldoAtual     Decimal       @db.Decimal(12, 4)
+  criadoEm       DateTime      @default(now())
+  atualizadoEm   DateTime      @updatedAt
+
+  movimentacoes Movimentacao[]
+
+  @@unique([farmaciaId, produtoId, numeroLote, dataValidade])
+  @@index([farmaciaId, saldoAtual])
+}
+
+model Prescritor {
+  id       String               @id @default(uuid())
+  nome     String
+  conselho ConselhoProfissional
+  numero   String
+  uf       String               @db.Char(2)
+
+  receitas Receita[]
+
+  @@unique([conselho, numero, uf])
+}
+
+model Pessoa {
+  id              String    @id @default(uuid())
+  nome            String
+  cpf             String?   @unique
+  tipoDocumento   String    @default("RG")
+  numeroDocumento String
+  orgaoEmissor    String?
+  ufDocumento     String?   @db.Char(2)
+  dataNascimento  DateTime?
+  sexo            String?   @db.Char(1)
+  telefone        String?
+  endereco        String?
+  cidade          String?
+  uf              String?   @db.Char(2)
+  cep             String?
+
+  receitasPaciente  Receita[] @relation("PacienteReceita")
+  receitasComprador Receita[] @relation("CompradorReceita")
+}
+
+model Receita {
+  id                  String          @id @default(uuid())
+  farmaciaId          String
+  farmacia            Farmacia        @relation(fields: [farmaciaId], references: [id])
+  tipoReceituario     TipoReceituario
+  numeroNotificacao   String?
+  codigoValidacaoSncr String?
+  baixaSncrRealizada  Boolean         @default(false)
+  dataPrescricao      DateTime
+  cid                 String?
+  usoProlongado       Boolean         @default(false)
+  prescritorId        String
+  prescritor          Prescritor      @relation(fields: [prescritorId], references: [id])
+  pacienteId          String?
+  paciente            Pessoa?         @relation("PacienteReceita", fields: [pacienteId], references: [id])
+  compradorId         String
+  comprador           Pessoa          @relation("CompradorReceita", fields: [compradorId], references: [id])
+  imagemReceitaUrl    String?
+  criadoEm            DateTime        @default(now())
+
+  movimentacoes Movimentacao[]
+
+  @@index([farmaciaId, numeroNotificacao])
+}
+
+model NotaFiscalEntrada {
+  id             String   @id @default(uuid())
+  farmaciaId     String
+  farmacia       Farmacia @relation(fields: [farmaciaId], references: [id])
+  chaveAcesso    String   @unique
+  numeroNota     String
+  serie          String
+  cnpjFornecedor String
+  nomeFornecedor String
+  dataEmissao    DateTime
+  dataEntrada    DateTime @default(now())
+  xmlOriginal    String   @db.Text
+  conferida      Boolean  @default(false)
+
+  itens ItemNotaFiscal[]
+}
+
+model ItemNotaFiscal {
+  id             String            @id @default(uuid())
+  notaFiscalId   String
+  notaFiscal     NotaFiscalEntrada @relation(fields: [notaFiscalId], references: [id])
+  produtoId      String
+  produto        Produto           @relation(fields: [produtoId], references: [id])
+  numeroLote     String
+  dataFabricacao DateTime?
+  dataValidade   DateTime
+  quantidade     Decimal           @db.Decimal(12, 4)
+}
+
+model Movimentacao {
+  id                String           @id @default(uuid())
+  farmaciaId        String
+  farmacia          Farmacia         @relation(fields: [farmaciaId], references: [id])
+  loteEstoqueId     String
+  loteEstoque       LoteEstoque      @relation(fields: [loteEstoqueId], references: [id])
+  tipo              TipoMovimentacao
+  quantidade        Decimal          @db.Decimal(12, 4)
+  saldoAnterior     Decimal          @db.Decimal(12, 4)
+  saldoPosterior    Decimal          @db.Decimal(12, 4)
+  dataMovimentacao  DateTime         @default(now())
+  observacao        String?
+  usuarioId         String
+  usuario           Usuario          @relation(fields: [usuarioId], references: [id])
+  receitaId         String?
+  receita           Receita?         @relation(fields: [receitaId], references: [id])
+  chaveNfeEntrada   String?
+  cnpjDestinoOrigem String?
+  envioSngpcId      String?
+  envioSngpc        EnvioSNGPC?      @relation(fields: [envioSngpcId], references: [id])
+  estornada         Boolean          @default(false)
+  motivoEstorno     String?
+
+  @@index([farmaciaId, dataMovimentacao])
+  @@index([envioSngpcId])
+}
+
+model EnvioSNGPC {
+  id                  String           @id @default(uuid())
+  farmaciaId          String
+  farmacia            Farmacia         @relation(fields: [farmaciaId], references: [id])
+  usuarioEnvioId      String
+  usuarioEnvio        Usuario          @relation(fields: [usuarioEnvioId], references: [id])
+  tipoArquivo         String
+  dataInicioPeriodo   DateTime
+  dataFimPeriodo      DateTime
+  status              StatusEnvioSNGPC @default(RASCUNHO)
+  xmlGerado           String           @db.Text
+  hashMd5Xml          String
+  protocoloAnvisa     String?
+  mensagemRetorno     String?          @db.Text
+  dataTransmissao     DateTime?
+  dataValidacaoAnvisa DateTime?
+
+  movimentacoes Movimentacao[]
+
+  @@index([farmaciaId, status])
+}

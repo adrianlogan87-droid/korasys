@@ -99,7 +99,8 @@ export async function POST(req: NextRequest) {
         uso_prolongado: m.receita!.usoProlongado,
       }));
 
-    const pyRes = await fetch('http://localhost:8000/api/sngpc/gerar-xml', {
+    const xmlBaseUrl = process.env.XML_SERVICE_URL || 'http://127.0.0.1:8000';
+    const pyRes = await fetch(xmlBaseUrl + '/api/sngpc/gerar-xml', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

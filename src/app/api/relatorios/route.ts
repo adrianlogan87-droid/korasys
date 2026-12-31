@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
 
   const inicio = new Date(`${dataInicio}T00:00:00Z`);
   const fim = new Date(`${dataFim}T23:59:59Z`);
+  const xmlBaseUrl = process.env.XML_SERVICE_URL || 'http://127.0.0.1:8000';
 
   if (tipo === 'BMPO') {
     const produtos = await prisma.produto.findMany({
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    const pyRes = await fetch(${process.env.XML_SERVICE_URL || ${process.env.XML_SERVICE_URL || 'http://127.0.0.1:8000'}'}/api/relatorios/bmpo-pdf', {
+    const pyRes = await fetch(xmlBaseUrl + '/api/relatorios/bmpo-pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -133,7 +134,7 @@ export async function POST(req: NextRequest) {
     comprador_nome: v.receita?.comprador.nome || '-',
   }));
 
-  const pyRes = await fetch(${process.env.XML_SERVICE_URL || ${process.env.XML_SERVICE_URL || 'http://127.0.0.1:8000'}'}/api/relatorios/rmnr-pdf', {
+  const pyRes = await fetch(xmlBaseUrl + '/api/relatorios/rmnr-pdf', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

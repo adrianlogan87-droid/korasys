@@ -41,7 +41,8 @@ export default function EntradaNfePage() {
     formData.append('arquivo', file);
 
     try {
-      const res = await fetch(${process.env.NEXT_PUBLIC_XML_SERVICE_URL ||'http://127.0.0.1:8000/api/nfe/parse', {
+      const baseUrl = process.env.NEXT_PUBLIC_XML_SERVICE_URL || 'http://127.0.0.1:8000';
+      const res = await fetch(baseUrl + '/api/nfe/parse', {
         method: 'POST',
         body: formData,
       });
@@ -52,7 +53,7 @@ export default function EntradaNfePage() {
       }
       setNfeData(data);
     } catch {
-      setErro('Microserviço XML Python offline. Verifique se uvicorn está rodando na porta 8000.');
+      setErro('Microserviço XML Python offline. Verifique se o servidor está rodando.');
     }
   }
 

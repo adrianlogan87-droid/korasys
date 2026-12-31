@@ -7,7 +7,7 @@ import {
   temPermissao,
 } from '@/lib/auth';
 
-const ROTAS_PUBLICAS = ['/login', '/api/auth/login'];
+const ROTAS_PUBLICAS = ['/', '/login', '/api/auth/login', '/api/leads'];
 
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

@@ -1,4 +1,10 @@
-import type { Metadata } from "next";
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'KoraSys — Escrituração Sanitária Inteligente, SNGPC e SNCR',
+  description:
+    'Sistema moderno para controle de medicamentos sujeitos a controle especial (Portaria 344/98 e RDC 471/2021), leitura de receitas por IA, entrada automática de NF-e e fechamento SNGPC.',
+};
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 

@@ -29,7 +29,7 @@ export default function LoginPage() {
         return;
       }
 
-      router.push('/receita');
+      router.push('/dashboard');
       router.refresh();
     } catch {
       setErro('Erro de conexão com o servidor.');

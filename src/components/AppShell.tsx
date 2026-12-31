@@ -5,6 +5,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
+  LayoutDashboard,
   FilePlus2,
   Zap,
   Package,
@@ -30,6 +31,7 @@ interface AppShellProps {
 }
 
 const ITENS_MENU = [
+  { href: '/dashboard', rotulo: 'Dashboard', icon: LayoutDashboard },
   { href: '/receita', rotulo: 'Nova Receita (OCR)', icon: FilePlus2 },
   { href: '/balcao', rotulo: 'Balcão Rápido', icon: Zap },
   { href: '/estoque', rotulo: 'Estoque & Ledger', icon: Package },

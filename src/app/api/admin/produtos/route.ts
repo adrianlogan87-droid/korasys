@@ -30,7 +30,6 @@ export async function POST(req: NextRequest) {
       principioAtivo,
       apresentacao,
       registroMs,
-      ean,
       dcb,
       listaControlada,
       unidadePadrao,
@@ -44,16 +43,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const unidadeValida = Object.values(UnidadeMedida).includes(unidadePadrao)
+      ? (unidadePadrao as UnidadeMedida)
+      : UnidadeMedida.UN;
+
     const criado = await prisma.produto.create({
       data: {
         nomeComercial: nomeComercial.trim(),
         principioAtivo: principioAtivo.trim().toUpperCase(),
         apresentacao: apresentacao.trim(),
         registroMs: registroMs?.trim() || null,
-        ean: ean?.trim() || null,
         dcb: dcb?.trim() || null,
         listaControlada: listaControlada as ListaControlada,
-        unidadePadrao: (unidadePadrao as UnidadeMedida) || UnidadeMedida.CAIXA,
+        unidadePadrao: unidadeValida,
         isInsumo: Boolean(isInsumo),
       },
     });

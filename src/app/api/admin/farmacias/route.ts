@@ -9,18 +9,11 @@ export async function GET() {
     return NextResponse.json({ erro: 'Não autenticado.' }, { status: 401 });
   }
 
-  const farmaciaAtual = await prisma.farmacia.findUniqueOrThrow({
-    where: { id: sessao.farmaciaId },
-  });
-
   const farmacias = await prisma.farmacia.findMany({
-    where: farmaciaAtual.redeId
-      ? { redeId: farmaciaAtual.redeId }
-      : { id: sessao.farmaciaId },
     orderBy: { nomeFantasia: 'asc' },
   });
 
-  return NextResponse.json({ farmacias, redeId: farmaciaAtual.redeId });
+  return NextResponse.json({ farmacias });
 }
 
 export async function POST(req: NextRequest) {
@@ -55,13 +48,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ erro: 'CNPJ deve conter 14 dígitos.' }, { status: 400 });
     }
 
-    const farmaciaAtual = await prisma.farmacia.findUniqueOrThrow({
-      where: { id: sessao.farmaciaId },
-    });
-
     const novaFarmacia = await prisma.farmacia.create({
       data: {
-        redeId: farmaciaAtual.redeId,
         razaoSocial: razaoSocial.trim(),
         nomeFantasia: nomeFantasia.trim(),
         cnpj: cnpjLimpo,

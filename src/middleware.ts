@@ -17,6 +17,18 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith('/_next') ||
     pathname.includes('.')
   ) {
+    if (pathname.startsWith('/admin') || pathname.startsWith('/api/admin')) {
+    if (!temPermissao(sessao, PERMISSOES.GERENCIAR_CADASTROS)) {
+      if (pathname.startsWith('/api/')) {
+        return NextResponse.json(
+          { erro: 'Acesso restrito a Farmacêuticos ou Administradores.' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL('/receita?erro=acesso-restrito-admin', req.url));
+    }
+  }
+
     return NextResponse.next();
   }
 

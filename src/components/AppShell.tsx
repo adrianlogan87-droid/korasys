@@ -11,6 +11,7 @@ import {
   FileCode2,
   Send,
   FileText,
+  Settings,
   LogOut,
   CheckCircle2,
   ShieldCheck,
@@ -35,6 +36,7 @@ const ITENS_MENU = [
   { href: '/entrada-nfe', rotulo: 'Entrada NF-e (XML)', icon: FileCode2 },
   { href: '/sngpc', rotulo: 'Escrituração SNGPC', icon: Send },
   { href: '/relatorios', rotulo: 'Relatórios PDF', icon: FileText },
+  { href: '/admin', rotulo: 'Cadastros & Equipe', icon: Settings },
 ];
 
 export function AppShell({ titulo, breadcrumb, children }: AppShellProps) {
@@ -65,7 +67,6 @@ export function AppShell({ titulo, breadcrumb, children }: AppShellProps) {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      {/* Sidebar Escura (#1E1B4B) */}
       <aside className="flex w-64 shrink-0 flex-col justify-between bg-[#1E1B4B] text-white">
         <div>
           <div className="flex h-16 items-center gap-2 border-b border-white/10 px-6 text-xl tracking-tight">
@@ -100,7 +101,6 @@ export function AppShell({ titulo, breadcrumb, children }: AppShellProps) {
           </nav>
         </div>
 
-        {/* Rodapé do Operador */}
         <div className="border-t border-white/10 p-4 space-y-3">
           {usuario && (
             <div className="rounded-lg bg-white/5 p-3">
@@ -121,9 +121,7 @@ export function AppShell({ titulo, breadcrumb, children }: AppShellProps) {
         </div>
       </aside>
 
-      {/* Área Principal */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Barra Superior com Breadcrumb e Badges de Status */}
         <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-4 lg:px-8">
           <div>
             <p className="text-xs font-medium text-slate-400">{breadcrumb}</p>

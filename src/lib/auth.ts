@@ -38,6 +38,12 @@ export const PERMISSOES = {
     PerfilUsuario.FARMACEUTICO_RT,
     PerfilUsuario.FARMACEUTICO_SUBSTITUTO,
   ],
+  GERENCIAR_CADASTROS: [
+    PerfilUsuario.ADMIN_REDE,
+    PerfilUsuario.FARMACEUTICO_RT,
+    PerfilUsuario.FARMACEUTICO_SUBSTITUTO,
+  ],
+
 };
 
 export function temPermissao(

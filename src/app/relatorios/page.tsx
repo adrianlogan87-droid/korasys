@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
+import { AppShell } from '@/components/AppShell';
 
 export default function RelatoriosSanitariosPage() {
   const [tipo, setTipo] = useState<'BMPO' | 'RMNRA' | 'RMNRB2'>('BMPO');
@@ -16,9 +16,8 @@ export default function RelatoriosSanitariosPage() {
     const primeiroDiaMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
       .toISOString()
       .split('T')[0];
-    const hojeStr = hoje.toISOString().split('T')[0];
     setDataInicio(primeiroDiaMes);
-    setDataFim(hojeStr);
+    setDataFim(hoje.toISOString().split('T')[0]);
   }, []);
 
   async function handleBaixarPdf() {
@@ -42,7 +41,7 @@ export default function RelatoriosSanitariosPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Kardexia_${tipo}_${dataInicio}_a_${dataFim}.pdf`;
+      a.download = `KoraSys_${tipo}_${dataInicio}_a_${dataFim}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
     } catch {
@@ -53,31 +52,18 @@ export default function RelatoriosSanitariosPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 text-slate-900">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="flex items-center justify-between rounded-xl bg-white p-4 shadow-sm border border-slate-200">
-          <div className="flex items-center gap-2">
-            <span className="font-extrabold text-blue-700 text-lg">Kardexia</span>
-            <span className="text-slate-300">|</span>
-            <h1 className="text-base font-bold text-slate-800">
-              Relatórios Sanitários Oficiais (Portaria 344/98)
-            </h1>
-          </div>
-          <Link href="/balcao" className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium hover:bg-slate-200">
-            ← Voltar ao Balcão
-          </Link>
-        </header>
-
+    <AppShell titulo="Relatórios Sanitários Oficiais" breadcrumb="Auditoria > Balanços e Relações PDF">
+      <div className="max-w-4xl space-y-6">
         {erro && (
-          <div className="rounded-xl bg-red-50 border-l-4 border-red-600 p-4 text-sm text-red-800">
+          <div className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800">
             {erro}
           </div>
         )}
 
-        <div className="rounded-xl bg-white p-6 shadow-sm border border-slate-200 space-y-5">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
           <div>
-            <label className="block text-xs font-medium text-slate-600 mb-2">
-              Selecione o Documento Oficial
+            <label className="block text-xs font-semibold text-slate-700 mb-2">
+              Selecione o Documento Oficial (Portaria 344/98)
             </label>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {[
@@ -103,7 +89,7 @@ export default function RelatoriosSanitariosPage() {
                   onClick={() => setTipo(doc.id as 'BMPO' | 'RMNRA' | 'RMNRB2')}
                   className={`rounded-xl border p-4 text-left transition ${
                     tipo === doc.id
-                      ? 'border-blue-600 bg-blue-50/70 ring-1 ring-blue-600'
+                      ? 'border-cyan-600 bg-cyan-50/70 ring-1 ring-cyan-600'
                       : 'border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -114,7 +100,7 @@ export default function RelatoriosSanitariosPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-end gap-4 pt-2 border-t border-slate-100">
+          <div className="flex flex-wrap items-end gap-4 pt-3 border-t border-slate-100">
             <div>
               <label className="block text-xs font-medium text-slate-600 mb-1">Data Início</label>
               <input
@@ -137,13 +123,13 @@ export default function RelatoriosSanitariosPage() {
               type="button"
               onClick={handleBaixarPdf}
               disabled={gerando}
-              className="rounded-lg bg-blue-600 px-6 py-2.5 text-sm font-semibold text-white shadow hover:bg-blue-700 disabled:opacity-50"
+              className="rounded-lg bg-cyan-600 px-6 py-2.5 text-sm font-semibold text-white shadow hover:bg-cyan-700 disabled:opacity-50"
             >
-              {gerando ? 'Gerando PDF Oficial...' : `Baixar ${tipo} em PDF`}
+              {gerando ? 'Gerando PDF Oficial...' : `Baixar ${tipo} em PDF →`}
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </AppShell>
   );
 }

@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    const pyRes = await fetch('http://127.0.0.1:8000/api/relatorios/bmpo-pdf', {
+    const pyRes = await fetch(${process.env.XML_SERVICE_URL || ${process.env.XML_SERVICE_URL || 'http://127.0.0.1:8000'}'}/api/relatorios/bmpo-pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -133,7 +133,7 @@ export async function POST(req: NextRequest) {
     comprador_nome: v.receita?.comprador.nome || '-',
   }));
 
-  const pyRes = await fetch('http://127.0.0.1:8000/api/relatorios/rmnr-pdf', {
+  const pyRes = await fetch(${process.env.XML_SERVICE_URL || ${process.env.XML_SERVICE_URL || 'http://127.0.0.1:8000'}'}/api/relatorios/rmnr-pdf', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({

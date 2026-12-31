@@ -1,4 +1,5 @@
 # xml-service/main.py
+import os
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
@@ -16,13 +17,22 @@ from relatorios_pdf import (
 )
 
 app = FastAPI(
-    title="Kardexia — Motor XML & Relatórios Sanitários",
+    title="KoraSys — Motor XML & Relatórios Sanitários",
     version="1.0.0",
 )
 
+origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+frontend_url = os.getenv("FRONTEND_URL")
+if frontend_url:
+    origins.append(frontend_url.rstrip("/"))
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -30,7 +40,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok", "service": "kardexia-xml-sanitario"}
+    return {"status": "ok", "service": "korasys-xml-sanitario"}
 
 @app.post("/api/nfe/parse", response_model=NotaFiscalExtraida)
 async def endpoint_parse_nfe(arquivo: UploadFile = File(...)):
@@ -58,7 +68,7 @@ def endpoint_bmpo_pdf(payload: PayloadBmpoPDF):
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": "attachment; filename=BMPO_Kardexia.pdf"},
+        headers={"Content-Disposition": "attachment; filename=BMPO_KoraSys.pdf"},
     )
 
 @app.post("/api/relatorios/rmnr-pdf")
@@ -67,5 +77,5 @@ def endpoint_rmnr_pdf(payload: PayloadRmnrPDF):
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
-        headers={"Content-Disposition": "attachment; filename=RMNR_Kardexia.pdf"},
+        headers={"Content-Disposition": "attachment; filename=RMNR_KoraSys.pdf"},
     )

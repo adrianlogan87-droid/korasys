@@ -1,8 +1,8 @@
 // src/app/entrada-nfe/page.tsx
 'use client';
 
-import React, { useState } from 'react';
-import Link from 'next/link';
+import React, { useState, useEffect } from 'react';
+import { AppShell } from '@/components/AppShell';
 
 interface NfeParseResponse {
   chave_acesso: string;
@@ -22,10 +22,14 @@ interface NfeParseResponse {
 
 export default function EntradaNfePage() {
   const [nfeData, setNfeData] = useState<NfeParseResponse | null>(null);
-  const [dataRecebimento, setDataRecebimento] = useState(new Date().toISOString().split('T')[0]);
+  const [dataRecebimento, setDataRecebimento] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [processando, setProcessando] = useState(false);
+
+  useEffect(() => {
+    setDataRecebimento(new Date().toISOString().split('T')[0]);
+  }, []);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -37,7 +41,7 @@ export default function EntradaNfePage() {
     formData.append('arquivo', file);
 
     try {
-      const res = await fetch('http://localhost:8000/api/nfe/parse', {
+      const res = await fetch(${process.env.NEXT_PUBLIC_XML_SERVICE_URL ||'http://127.0.0.1:8000/api/nfe/parse', {
         method: 'POST',
         body: formData,
       });
@@ -85,41 +89,31 @@ export default function EntradaNfePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 text-slate-900">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <header className="flex items-center justify-between rounded-xl bg-white p-4 shadow-sm border border-slate-200">
-          <div className="flex items-center gap-2">
-            <span className="font-extrabold text-blue-700 text-lg">Kardexia</span>
-            <span className="text-slate-300">|</span>
-            <h1 className="text-base font-bold text-slate-800">
-              Entrada Automática de NF-e (Tag &lt;rastro&gt;)
-            </h1>
-          </div>
-          <Link href="/balcao" className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium hover:bg-slate-200">
-            ← Voltar ao Balcão
-          </Link>
-        </header>
-
+    <AppShell titulo="Entrada Automática de NF-e" breadcrumb="Estoque > Importação XML <rastro>">
+      <div className="max-w-4xl space-y-6">
         {erro && (
-          <div className="rounded-xl bg-red-50 border-l-4 border-red-600 p-4 text-sm text-red-800">
+          <div className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800">
             {erro}
           </div>
         )}
         {mensagem && (
-          <div className="rounded-xl bg-emerald-50 border-l-4 border-emerald-600 p-4 text-sm text-emerald-800">
+          <div className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-sm text-emerald-800">
             {mensagem}
           </div>
         )}
 
-        <div className="rounded-xl bg-white p-6 shadow-sm border border-dashed border-slate-300 text-center space-y-3">
-          <p className="text-sm font-medium text-slate-700">
-            Selecione o arquivo XML da Nota Fiscal do Fornecedor
+        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-sm space-y-3">
+          <p className="text-sm font-semibold text-slate-700">
+            Selecione o arquivo XML da Nota Fiscal do Distribuidor / Laboratório
           </p>
-          <input type="file" accept=".xml" onChange={handleFileUpload} className="text-sm" />
+          <p className="text-xs text-slate-500">
+            Extração automática de Registro MS, Lote e Data de Validade via tag &lt;rastro&gt;
+          </p>
+          <input type="file" accept=".xml" onChange={handleFileUpload} className="text-xs" />
         </div>
 
         {nfeData && (
-          <div className="rounded-xl bg-white p-5 shadow-sm border border-slate-200 space-y-4">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
             <div className="flex flex-wrap justify-between gap-2 border-b pb-3 text-sm">
               <div>
                 <p className="font-bold">{nfeData.nome_emitente}</p>
@@ -133,7 +127,7 @@ export default function EntradaNfePage() {
                   type="date"
                   value={dataRecebimento}
                   onChange={(e) => setDataRecebimento(e.target.value)}
-                  className="rounded border p-1.5 text-xs"
+                  className="rounded border border-slate-300 p-1.5 text-xs"
                 />
               </div>
             </div>
@@ -165,16 +159,17 @@ export default function EntradaNfePage() {
 
             <div className="flex justify-end">
               <button
+                type="button"
                 onClick={handleConfirmarEntrada}
                 disabled={processando}
-                className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-cyan-600 px-5 py-2 text-sm font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
               >
-                {processando ? 'Gravando...' : 'Confirmar Entrada no Estoque'}
+                {processando ? 'Gravando...' : 'Confirmar Entrada no Estoque →'}
               </button>
             </div>
           </div>
         )}
       </div>
-    </div>
+    </AppShell>
   );
 }

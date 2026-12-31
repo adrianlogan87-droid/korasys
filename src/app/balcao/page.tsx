@@ -2,8 +2,8 @@
 'use client';
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AppShell } from '@/components/AppShell';
 
 type ListaControlada = 'A1' | 'A2' | 'A3' | 'B1' | 'B2' | 'C1' | 'C2' | 'C5' | 'AM' | 'GLP1';
 
@@ -15,12 +15,6 @@ interface LoteOption {
   numeroLote: string;
   validade: string;
   saldo: number;
-}
-
-interface UsuarioLogado {
-  nome: string;
-  perfil: string;
-  crf: string | null;
 }
 
 const MAPA_RECEITUARIO: Record<ListaControlada, string> = {
@@ -38,11 +32,11 @@ const MAPA_RECEITUARIO: Record<ListaControlada, string> = {
 
 const LISTAS_COM_PACIENTE: ListaControlada[] = ['AM', 'GLP1', 'C2', 'C5'];
 
-const CLASSE_CAMPO = 'mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm';
+const CLASSE_CAMPO =
+  'mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm focus:border-cyan-600 focus:outline-none';
 const CLASSE_LABEL = 'block text-xs font-medium text-slate-600';
 const CLASSE_SECAO = 'rounded-xl bg-white p-5 shadow-sm border border-slate-200 space-y-4';
 
-// Data local no formato AAAA-MM-DD (toISOString usaria UTC)
 function hojeLocal() {
   const d = new Date();
   const mes = String(d.getMonth() + 1).padStart(2, '0');
@@ -54,7 +48,6 @@ export default function BalcaoDispensacaoPage() {
   const router = useRouter();
   const buscaInputRef = useRef<HTMLSelectElement>(null);
 
-  const [usuario, setUsuario] = useState<UsuarioLogado | null>(null);
   const [lotes, setLotes] = useState<LoteOption[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [enviando, setEnviando] = useState(false);
@@ -96,9 +89,7 @@ export default function BalcaoDispensacaoPage() {
 
       const data = await res.json();
       const novosLotes: LoteOption[] = data.lotes || [];
-      setUsuario(data.usuario || null);
       setLotes(novosLotes);
-      // Mantém o lote escolhido, se ele ainda existir
       setLoteSelecionadoId((atual) =>
         novosLotes.some((l) => l.id === atual) ? atual : novosLotes[0]?.id ?? ''
       );
@@ -110,18 +101,12 @@ export default function BalcaoDispensacaoPage() {
   }, [router]);
 
   useEffect(() => {
-  setDataPrescricao(new Date().toISOString().split('T')[0]);
-}, []);
+    carregarLotes();
+  }, [carregarLotes]);
 
   useEffect(() => {
-  carregarLotes();
-}, [carregarLotes]);
-
-  async function handleLogout() {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
-    router.refresh();
-  }
+  setDataPrescricao(hojeLocal());
+  }, []);
 
   const loteAtual = lotes.find((l) => l.id === loteSelecionadoId);
   const exigePaciente = loteAtual ? LISTAS_COM_PACIENTE.includes(loteAtual.lista) : false;
@@ -263,44 +248,21 @@ export default function BalcaoDispensacaoPage() {
   }, [handleDispensar]);
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 text-slate-900">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-white p-4 shadow-sm border border-slate-200">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-blue-700 text-lg">Kardexia</span>
-              <span className="text-slate-300">|</span>
-              <h1 className="text-base font-bold text-slate-800">
-                Balcão — Dispensação Sanitária
-              </h1>
-            </div>
-            <p className="text-xs text-slate-500">
-              {usuario && (
-                <>
-                  Operador: <strong>{usuario.nome}</strong>{' '}
-                  {usuario.crf && <span className="text-blue-700 font-medium">(CRF {usuario.crf})</span>} •{' '}
-                </>
-              )}
-              Atalhos: <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">F2</kbd> Produto •{' '}
-              <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">Ctrl + Enter</kbd> Gravar
-            </p>
-          </div>
-          <nav className="flex items-center gap-2 text-xs font-medium">
-            <Link href="/entrada-nfe" className="rounded-lg bg-slate-100 px-3 py-2 hover:bg-slate-200">
-              + Entrada NF-e (XML)
-            </Link>
-            <Link href="/sngpc" className="rounded-lg bg-blue-600 px-3 py-2 text-white hover:bg-blue-700">
-              Fechamento SNGPC
-            </Link>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="rounded-lg border border-slate-200 px-3 py-2 text-slate-600 hover:bg-red-50 hover:text-red-700"
-            >
-              Sair
-            </button>
-          </nav>
-        </header>
+    <AppShell titulo="Balcão — Dispensação Rápida" breadcrumb="Balcão > Atendimento Ágil">
+      <div className="max-w-5xl space-y-6">
+        <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-500 shadow-sm">
+          <span>
+            Atalhos de produtividade: <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">F2</kbd> Focar Produto •{' '}
+            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">Ctrl + Enter</kbd> Validar e Gravar
+          </span>
+          <button
+            type="button"
+            onClick={limparFormulario}
+            className="font-medium text-cyan-700 hover:underline"
+          >
+            Limpar Campos
+          </button>
+        </div>
 
         {erros.length > 0 && (
           <div className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-red-900 shadow-sm">
@@ -543,7 +505,7 @@ export default function BalcaoDispensacaoPage() {
                 type="button"
                 onClick={handleDispensar}
                 disabled={enviando || !loteAtual}
-                className="w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="w-full rounded-lg bg-cyan-600 px-4 py-3 text-sm font-semibold text-white shadow hover:bg-cyan-700 disabled:opacity-50"
               >
                 {enviando ? 'Validando...' : 'Validar e Gravar Dispensação (Ctrl + Enter)'}
               </button>
@@ -551,6 +513,6 @@ export default function BalcaoDispensacaoPage() {
           </div>
         )}
       </div>
-    </div>
+    </AppShell>
   );
 }

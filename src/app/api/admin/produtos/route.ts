@@ -32,7 +32,6 @@ export async function POST(req: NextRequest) {
       registroMs,
       listaControlada,
       unidadePadrao,
-      isInsumo,
     } = body;
 
     if (!nomeComercial || !principioAtivo || !apresentacao || !listaControlada) {
@@ -54,7 +53,6 @@ export async function POST(req: NextRequest) {
         registroMs: registroMs?.trim() || null,
         listaControlada: listaControlada as ListaControlada,
         unidadePadrao: unidadeValida,
-        isInsumo: Boolean(isInsumo),
       },
     });
 

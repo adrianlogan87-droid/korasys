@@ -1,4 +1,4 @@
-// src/app/api/admin/produtos/route.ts
+﻿// src/app/api/admin/produtos/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { ListaControlada, UnidadeMedida } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -7,7 +7,7 @@ import { getSessaoAtual } from '@/lib/auth';
 export async function GET() {
   const sessao = await getSessaoAtual();
   if (!sessao) {
-    return NextResponse.json({ erro: 'Não autenticado.' }, { status: 401 });
+    return NextResponse.json({ erro: 'NÃ£o autenticado.' }, { status: 401 });
   }
 
   const produtos = await prisma.produto.findMany({
@@ -20,7 +20,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const sessao = await getSessaoAtual();
   if (!sessao) {
-    return NextResponse.json({ erro: 'Não autenticado.' }, { status: 401 });
+    return NextResponse.json({ erro: 'NÃ£o autenticado.' }, { status: 401 });
   }
 
   try {
@@ -30,7 +30,6 @@ export async function POST(req: NextRequest) {
       principioAtivo,
       apresentacao,
       registroMs,
-      dcb,
       listaControlada,
       unidadePadrao,
       isInsumo,
@@ -38,7 +37,7 @@ export async function POST(req: NextRequest) {
 
     if (!nomeComercial || !principioAtivo || !apresentacao || !listaControlada) {
       return NextResponse.json(
-        { erro: 'Preencha nome comercial, princípio ativo, apresentação e lista controlada.' },
+        { erro: 'Preencha nome comercial, princÃ­pio ativo, apresentaÃ§Ã£o e lista controlada.' },
         { status: 400 }
       );
     }
@@ -53,7 +52,6 @@ export async function POST(req: NextRequest) {
         principioAtivo: principioAtivo.trim().toUpperCase(),
         apresentacao: apresentacao.trim(),
         registroMs: registroMs?.trim() || null,
-        dcb: dcb?.trim() || null,
         listaControlada: listaControlada as ListaControlada,
         unidadePadrao: unidadeValida,
         isInsumo: Boolean(isInsumo),
@@ -66,7 +64,7 @@ export async function POST(req: NextRequest) {
       {
         erro:
           error instanceof Error && error.message.includes('Unique')
-            ? 'Já existe um medicamento cadastrado com este Registro MS.'
+            ? 'JÃ¡ existe um medicamento cadastrado com este Registro MS.'
             : 'Erro ao cadastrar medicamento.',
       },
       { status: 422 }

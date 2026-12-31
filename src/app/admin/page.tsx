@@ -1,5 +1,4 @@
 
-// src/app/admin/page.tsx
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
@@ -39,15 +38,15 @@ interface FarmaciaItem {
 }
 
 const CAMPO =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-800 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-100';
+  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-100';
 
 const LABEL = 'block text-xs font-medium text-slate-600';
 
 const CARD =
-  'rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
+  'min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
 
 const BOTAO =
-  'inline-flex items-center justify-center rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex w-full items-center justify-center rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60';
 
 export default function AdminCadastrosPage() {
   const [aba, setAba] = useState<'produtos' | 'usuarios' | 'farmacias'>('produtos');
@@ -235,6 +234,13 @@ export default function AdminCadastrosPage() {
     userPerfil === 'FARMACEUTICO_RT' ||
     userPerfil === 'FARMACEUTICO_SUBSTITUTO';
 
+  const estados = [
+    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES',
+    'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR',
+    'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC',
+    'SP', 'SE', 'TO',
+  ];
+
   return (
     <AppShell
       titulo="Cadastros & Administração"
@@ -242,7 +248,7 @@ export default function AdminCadastrosPage() {
     >
       <div className="mx-auto w-full max-w-6xl space-y-6">
 
-        {/* NAVEGAÇÃO DAS ABAS */}
+        {/* NAVEGAÇÃO */}
         <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           <button
             type="button"
@@ -251,10 +257,10 @@ export default function AdminCadastrosPage() {
               setErro(null);
               setSucesso(null);
             }}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
               aba === 'produtos'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'border-cyan-600 bg-cyan-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Pill className="h-4 w-4" />
@@ -268,10 +274,10 @@ export default function AdminCadastrosPage() {
               setErro(null);
               setSucesso(null);
             }}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
               aba === 'usuarios'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'border-cyan-600 bg-cyan-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Users className="h-4 w-4" />
@@ -285,10 +291,10 @@ export default function AdminCadastrosPage() {
               setErro(null);
               setSucesso(null);
             }}
-            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
               aba === 'farmacias'
-                ? 'bg-cyan-600 text-white shadow-sm'
-                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'border-cyan-600 bg-cyan-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Building2 className="h-4 w-4" />
@@ -309,14 +315,10 @@ export default function AdminCadastrosPage() {
           </div>
         )}
 
-        {/* ================================================== */}
-        {/* ABA 1: MEDICAMENTOS E INSUMOS */}
-        {/* ================================================== */}
-
+        {/* ABA 1: PRODUTOS */}
         {aba === 'produtos' && (
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
 
-            {/* FORMULÁRIO */}
             <form
               onSubmit={salvarProduto}
               className={`${CARD} space-y-4 lg:col-span-5`}
@@ -325,9 +327,6 @@ export default function AdminCadastrosPage() {
                 <h2 className="text-base font-bold text-slate-800">
                   Novo Medicamento / Insumo
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Cadastre os dados do produto no catálogo sanitário.
-                </p>
               </div>
 
               <label className={LABEL}>
@@ -380,16 +379,8 @@ export default function AdminCadastrosPage() {
                     className={CAMPO}
                   >
                     {[
-                      'A1',
-                      'A2',
-                      'A3',
-                      'B1',
-                      'B2',
-                      'C1',
-                      'C2',
-                      'C5',
-                      'AM',
-                      'GLP1',
+                      'A1', 'A2', 'A3', 'B1', 'B2',
+                      'C1', 'C2', 'C5', 'AM', 'GLP1',
                     ].map((l) => (
                       <option key={l} value={l}>
                         Lista {l}
@@ -401,28 +392,19 @@ export default function AdminCadastrosPage() {
 
               <label className={LABEL}>
                 Unidade
-                <select
+                <input
                   value={unidadePadrao}
                   onChange={(e) => setUnidadePadrao(e.target.value)}
                   className={CAMPO}
-                >
-                  <option value="CAIXA">CAIXA</option>
-                  <option value="UNIDADE">UNIDADE</option>
-                  <option value="FRASCO">FRASCO</option>
-                  <option value="AMPOLA">AMPOLA</option>
-                  <option value="BLISTER">BLISTER</option>
-                  <option value="COMPRIMIDO">COMPRIMIDO</option>
-                  <option value="CÁPSULA">CÁPSULA</option>
-                  <option value="TUBO">TUBO</option>
-                </select>
+                />
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+              <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
                 <input
                   type="checkbox"
                   checked={isInsumo}
                   onChange={(e) => setIsInsumo(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300 text-cyan-600 focus:ring-cyan-500"
+                  className="h-4 w-4 rounded border-slate-300"
                 />
                 Cadastrar como insumo
               </label>
@@ -430,13 +412,12 @@ export default function AdminCadastrosPage() {
               <button
                 type="submit"
                 disabled={salvando}
-                className={`${BOTAO} w-full`}
+                className={BOTAO}
               >
                 {salvando ? 'Salvando...' : 'Cadastrar no Catálogo'}
               </button>
             </form>
 
-            {/* CATÁLOGO */}
             <section className={`${CARD} lg:col-span-7`}>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
@@ -454,7 +435,7 @@ export default function AdminCadastrosPage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[650px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                       <th className="px-3 py-3 font-semibold">Lista</th>
@@ -514,14 +495,10 @@ export default function AdminCadastrosPage() {
           </div>
         )}
 
-        {/* ================================================== */}
         {/* ABA 2: USUÁRIOS */}
-        {/* ================================================== */}
-
         {aba === 'usuarios' && (
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
 
-            {/* FORMULÁRIO */}
             <form
               onSubmit={salvarUsuario}
               className={`${CARD} space-y-4 lg:col-span-5`}
@@ -530,9 +507,6 @@ export default function AdminCadastrosPage() {
                 <h2 className="text-base font-bold text-slate-800">
                   Novo Colaborador
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Cadastre o acesso e o perfil sanitário do colaborador.
-                </p>
               </div>
 
               <label className={LABEL}>
@@ -560,7 +534,6 @@ export default function AdminCadastrosPage() {
                 CPF (11 dígitos) *
                 <input
                   required
-                  type="text"
                   maxLength={11}
                   value={userCpf}
                   onChange={(e) => setUserCpf(e.target.value)}
@@ -589,13 +562,11 @@ export default function AdminCadastrosPage() {
                 >
                   <option value="BALCONISTA">Balconista</option>
                   <option value="FARMACEUTICO_RT">
-                    Farmacêutico Responsável Técnico
+                    Farmacêutico RT
                   </option>
                   <option value="FARMACEUTICO_SUBSTITUTO">
                     Farmacêutico Substituto
                   </option>
-                  <option value="GESTOR">Gestor</option>
-                  <option value="ADMIN">Administrador</option>
                 </select>
               </label>
 
@@ -619,12 +590,7 @@ export default function AdminCadastrosPage() {
                       onChange={(e) => setUserCrfUf(e.target.value)}
                       className={CAMPO}
                     >
-                      {[
-                        'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF',
-                        'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
-                        'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS',
-                        'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
-                      ].map((estado) => (
+                      {estados.map((estado) => (
                         <option key={estado} value={estado}>
                           {estado}
                         </option>
@@ -655,13 +621,12 @@ export default function AdminCadastrosPage() {
               <button
                 type="submit"
                 disabled={salvando}
-                className={`${BOTAO} w-full`}
+                className={BOTAO}
               >
                 {salvando ? 'Salvando...' : 'Cadastrar Usuário'}
               </button>
             </form>
 
-            {/* EQUIPE CADASTRADA */}
             <section className={`${CARD} lg:col-span-7`}>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
@@ -669,7 +634,7 @@ export default function AdminCadastrosPage() {
                     Equipe Cadastrada
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Colaboradores e respectivos perfis de acesso.
+                    Colaboradores e perfis sanitários.
                   </p>
                 </div>
 
@@ -679,7 +644,7 @@ export default function AdminCadastrosPage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[550px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[500px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                       <th className="px-3 py-3 font-semibold">
@@ -734,14 +699,10 @@ export default function AdminCadastrosPage() {
           </div>
         )}
 
-        {/* ================================================== */}
         {/* ABA 3: FARMÁCIAS */}
-        {/* ================================================== */}
-
         {aba === 'farmacias' && (
           <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
 
-            {/* FORMULÁRIO */}
             <form
               onSubmit={salvarFarmacia}
               className={`${CARD} space-y-4 lg:col-span-5`}
@@ -750,9 +711,6 @@ export default function AdminCadastrosPage() {
                 <h2 className="text-base font-bold text-slate-800">
                   Nova Farmácia / Filial
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
-                  Cadastre uma nova unidade vinculada à operação.
-                </p>
               </div>
 
               <label className={LABEL}>
@@ -824,12 +782,7 @@ export default function AdminCadastrosPage() {
                     onChange={(e) => setUf(e.target.value)}
                     className={CAMPO}
                   >
-                    {[
-                      'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF',
-                      'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA',
-                      'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS',
-                      'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
-                    ].map((estado) => (
+                    {estados.map((estado) => (
                       <option key={estado} value={estado}>
                         {estado}
                       </option>
@@ -852,13 +805,12 @@ export default function AdminCadastrosPage() {
               <button
                 type="submit"
                 disabled={salvando}
-                className={`${BOTAO} w-full`}
+                className={BOTAO}
               >
                 {salvando ? 'Salvando...' : 'Cadastrar Unidade'}
               </button>
             </form>
 
-            {/* UNIDADES CADASTRADAS */}
             <section className={`${CARD} lg:col-span-7`}>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
@@ -866,7 +818,7 @@ export default function AdminCadastrosPage() {
                     Unidades Vinculadas
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Farmácias e filiais cadastradas no sistema.
+                    Farmácias e filiais cadastradas.
                   </p>
                 </div>
 
@@ -876,7 +828,7 @@ export default function AdminCadastrosPage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[550px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[500px] border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
                       <th className="px-3 py-3 font-semibold">

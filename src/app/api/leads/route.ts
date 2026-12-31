@@ -1,5 +1,6 @@
 // src/app/api/leads/route.ts
 import { NextRequest, NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,19 +14,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Registra o lead nos logs de produção da Vercel (visível na aba Logs do painel Vercel)
-    console.log('🚀 NOVO LEAD KORASYS:', {
-      data: new Date().toISOString(),
-      farmacia,
-      responsavel,
-      whatsapp,
-      uf: uf || 'N/I',
+    const lead = await prisma.leadComercial.create({
+      data: {
+        farmacia: String(farmacia).trim(),
+        responsavel: String(responsavel).trim(),
+        whatsapp: String(whatsapp).trim(),
+        uf: uf ? String(uf).trim().toUpperCase().slice(0, 2) : 'N/I',
+      },
     });
 
-    return NextResponse.json({
-      sucesso: true,
-      mensagem: 'Solicitação recebida! Nossa equipe entrará em contato pelo WhatsApp.',
-    });
+    return NextResponse.json(
+      {
+        sucesso: true,
+        leadId: lead.id,
+        mensagem: 'Solicitação recebida! Nossa equipe entrará em contato pelo WhatsApp.',
+      },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json(
       { erro: 'Erro ao registrar solicitação.' },

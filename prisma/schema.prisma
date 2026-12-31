@@ -323,3 +323,16 @@ model EnvioSNGPC {
 
   @@index([farmaciaId, status])
 }
+
+model LeadComercial {
+  id           String   @id @default(uuid())
+  farmacia     String
+  responsavel  String
+  whatsapp     String
+  uf           String   @default("N/I")
+  status       String   @default("NOVO")
+  criadoEm     DateTime @default(now())
+
+  @@map("leads_comerciais")
+}
+

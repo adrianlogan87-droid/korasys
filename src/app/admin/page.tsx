@@ -2,7 +2,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Pill, Users, Building2 } from 'lucide-react';
+import {
+  Pill,
+  Users,
+  Building2,
+  MessageSquarePlus,
+  ExternalLink,
+  RefreshCw,
+} from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 interface ProdutoItem {
@@ -13,7 +20,6 @@ interface ProdutoItem {
   registroMs: string | null;
   listaControlada: string;
   unidadePadrao: string;
-  isInsumo: boolean;
 }
 
 interface UsuarioItem {
@@ -37,38 +43,62 @@ interface FarmaciaItem {
   autorizacaoFuncionamento: string | null;
 }
 
+interface LeadItem {
+  id: string;
+  farmacia: string;
+  responsavel: string;
+  whatsapp: string;
+  uf: string;
+  status: string;
+  criadoEm: string;
+}
+
 const CAMPO =
-  'mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-100';
+  'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-800 focus:border-cyan-600 focus:outline-none focus:ring-2 focus:ring-cyan-100';
 
 const LABEL = 'block text-xs font-medium text-slate-600';
 
-const CARD =
-  'min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm';
-
 const BOTAO =
-  'inline-flex w-full items-center justify-center rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex items-center justify-center rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-cyan-700 disabled:cursor-not-allowed disabled:opacity-60';
+
+const ESTADOS = [
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA',
+  'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN',
+  'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO',
+];
+
+// Ajuste estas opções caso sua API utilize outros valores de status.
+const STATUS_LEAD = [
+  'NOVO',
+  'EM_CONTATO',
+  'CONVERTIDO',
+  'DESCARTADO',
+];
 
 export default function AdminCadastrosPage() {
-  const [aba, setAba] = useState<'produtos' | 'usuarios' | 'farmacias'>('produtos');
+  const [aba, setAba] = useState<
+    'produtos' | 'usuarios' | 'farmacias' | 'leads'
+  >('produtos');
 
   const [produtos, setProdutos] = useState<ProdutoItem[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioItem[]>([]);
   const [farmacias, setFarmacias] = useState<FarmaciaItem[]>([]);
+  const [leads, setLeads] = useState<LeadItem[]>([]);
 
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [carregando, setCarregando] = useState(false);
 
-  // Form Produto
+  // Produto
   const [nomeComercial, setNomeComercial] = useState('');
   const [principioAtivo, setPrincipioAtivo] = useState('');
   const [apresentacao, setApresentacao] = useState('');
   const [registroMs, setRegistroMs] = useState('');
   const [listaControlada, setListaControlada] = useState('C1');
-  const [unidadePadrao, setUnidadePadrao] = useState('CAIXA');
-  const [isInsumo, setIsInsumo] = useState(false);
+  const [unidadePadrao, setUnidadePadrao] = useState('UN');
 
-  // Form Usuário
+  // Usuário
   const [userNome, setUserNome] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userCpf, setUserCpf] = useState('');
@@ -78,7 +108,7 @@ export default function AdminCadastrosPage() {
   const [userCrfUf, setUserCrfUf] = useState('SP');
   const [userFarmaciaId, setUserFarmaciaId] = useState('');
 
-  // Form Farmácia
+  // Farmácia
   const [razaoSocial, setRazaoSocial] = useState('');
   const [nomeFantasia, setNomeFantasia] = useState('');
   const [cnpj, setCnpj] = useState('');
@@ -88,23 +118,47 @@ export default function AdminCadastrosPage() {
   const [uf, setUf] = useState('SP');
   const [cep, setCep] = useState('');
 
-  const carregarTudo = useCallback(async () => {
-    const [resProd, resUser, resFarm] = await Promise.all([
-      fetch('/api/admin/produtos').then((r) => r.json()),
-      fetch('/api/admin/usuarios').then((r) => r.json()),
-      fetch('/api/admin/farmacias').then((r) => r.json()),
-    ]);
+  const isFarmaceutico =
+    userPerfil === 'FARMACEUTICO_RT' ||
+    userPerfil === 'FARMACEUTICO_SUBSTITUTO';
 
-    setProdutos(resProd.produtos || []);
-    setUsuarios(resUser.usuarios || []);
-    setFarmacias(resFarm.farmacias || []);
+  const carregarTudo = useCallback(async () => {
+    setCarregando(true);
+
+    try {
+      const respostas = await Promise.all([
+        fetch('/api/admin/produtos'),
+        fetch('/api/admin/usuarios'),
+        fetch('/api/admin/farmacias'),
+        fetch('/api/admin/leads'),
+      ]);
+
+      for (const resposta of respostas) {
+        if (!resposta.ok) {
+          throw new Error('Não foi possível carregar todos os dados.');
+        }
+      }
+
+      const [resProd, resUser, resFarm, resLeads] =
+        await Promise.all(respostas.map((r) => r.json()));
+
+      setProdutos(resProd.produtos || []);
+      setUsuarios(resUser.usuarios || []);
+      setFarmacias(resFarm.farmacias || []);
+      setLeads(resLeads.leads || []);
+    } catch (error) {
+      console.error('Erro ao carregar cadastros:', error);
+      setErro('Não foi possível carregar os dados. Tente novamente.');
+    } finally {
+      setCarregando(false);
+    }
   }, []);
 
   useEffect(() => {
     carregarTudo();
   }, [carregarTudo]);
 
-  async function salvarProduto(e: React.FormEvent) {
+  async function salvarProduto(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
@@ -121,7 +175,6 @@ export default function AdminCadastrosPage() {
           registroMs,
           listaControlada,
           unidadePadrao,
-          isInsumo,
         }),
       });
 
@@ -139,12 +192,15 @@ export default function AdminCadastrosPage() {
       setRegistroMs('');
 
       await carregarTudo();
+    } catch (error) {
+      console.error(error);
+      setErro('Erro de comunicação ao cadastrar medicamento.');
     } finally {
       setSalvando(false);
     }
   }
 
-  async function salvarUsuario(e: React.FormEvent) {
+  async function salvarUsuario(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
@@ -179,14 +235,18 @@ export default function AdminCadastrosPage() {
       setUserCpf('');
       setUserSenha('');
       setUserCrf('');
+      setUserFarmaciaId('');
 
       await carregarTudo();
+    } catch (error) {
+      console.error(error);
+      setErro('Erro de comunicação ao cadastrar usuário.');
     } finally {
       setSalvando(false);
     }
   }
 
-  async function salvarFarmacia(e: React.FormEvent) {
+  async function salvarFarmacia(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
@@ -225,42 +285,83 @@ export default function AdminCadastrosPage() {
       setCep('');
 
       await carregarTudo();
+    } catch (error) {
+      console.error(error);
+      setErro('Erro de comunicação ao cadastrar farmácia.');
     } finally {
       setSalvando(false);
     }
   }
 
-  const isFarmaceutico =
-    userPerfil === 'FARMACEUTICO_RT' ||
-    userPerfil === 'FARMACEUTICO_SUBSTITUTO';
+  async function alterarStatusLead(id: string, status: string) {
+    setErro(null);
+    setSucesso(null);
 
-  const estados = [
-    'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES',
-    'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR',
-    'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC',
-    'SP', 'SE', 'TO',
-  ];
+    try {
+      const res = await fetch('/api/admin/leads', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErro(data.erro || 'Não foi possível alterar o status do lead.');
+        return;
+      }
+
+      setSucesso('Status do lead atualizado com sucesso!');
+      await carregarTudo();
+    } catch (error) {
+      console.error(error);
+      setErro('Erro de comunicação ao atualizar o lead.');
+    }
+  }
+
+  function mudarAba(
+    novaAba: 'produtos' | 'usuarios' | 'farmacias' | 'leads'
+  ) {
+    setAba(novaAba);
+    setErro(null);
+    setSucesso(null);
+  }
+
+  function formatarData(data: string) {
+    const dataObj = new Date(data);
+
+    if (Number.isNaN(dataObj.getTime())) {
+      return 'Data indisponível';
+    }
+
+    return dataObj.toLocaleString('pt-BR');
+  }
+
+  function linkWhatsApp(numero: string) {
+    const foneLimpo = numero.replace(/\D/g, '');
+    const numeroComPais = foneLimpo.startsWith('55')
+      ? foneLimpo
+      : `55${foneLimpo}`;
+
+    return `https://wa.me/${numeroComPais}`;
+  }
 
   return (
     <AppShell
       titulo="Cadastros & Administração"
-      breadcrumb="Administração > Catálogo, Equipe e Filiais"
+      breadcrumb="Administração > Catálogo, Equipe, Filiais e Leads"
     >
-      <div className="mx-auto w-full max-w-6xl space-y-6">
+      <div className="mx-auto max-w-6xl space-y-6">
 
-        {/* NAVEGAÇÃO */}
+        {/* Navegação das abas */}
         <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
           <button
             type="button"
-            onClick={() => {
-              setAba('produtos');
-              setErro(null);
-              setSucesso(null);
-            }}
-            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
+            onClick={() => mudarAba('produtos')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
               aba === 'produtos'
-                ? 'border-cyan-600 bg-cyan-600 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'bg-cyan-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Pill className="h-4 w-4" />
@@ -269,15 +370,11 @@ export default function AdminCadastrosPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setAba('usuarios');
-              setErro(null);
-              setSucesso(null);
-            }}
-            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
+            onClick={() => mudarAba('usuarios')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
               aba === 'usuarios'
-                ? 'border-cyan-600 bg-cyan-600 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'bg-cyan-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Users className="h-4 w-4" />
@@ -286,23 +383,32 @@ export default function AdminCadastrosPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setAba('farmacias');
-              setErro(null);
-              setSucesso(null);
-            }}
-            className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-semibold transition ${
+            onClick={() => mudarAba('farmacias')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
               aba === 'farmacias'
-                ? 'border-cyan-600 bg-cyan-600 text-white'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                ? 'bg-cyan-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
             }`}
           >
             <Building2 className="h-4 w-4" />
             Farmácias / Filiais ({farmacias.length})
           </button>
+
+          <button
+            type="button"
+            onClick={() => mudarAba('leads')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+              aba === 'leads'
+                ? 'bg-cyan-600 text-white'
+                : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            <MessageSquarePlus className="h-4 w-4" />
+            Leads Demo ({leads.length})
+          </button>
         </div>
 
-        {/* MENSAGENS */}
+        {/* Mensagens */}
         {erro && (
           <div className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800">
             {erro}
@@ -315,19 +421,19 @@ export default function AdminCadastrosPage() {
           </div>
         )}
 
-        {/* ABA 1: PRODUTOS */}
+        {/* =====================================================
+            ABA 1 - PRODUTOS
+        ====================================================== */}
         {aba === 'produtos' && (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
 
             <form
               onSubmit={salvarProduto}
-              className={`${CARD} space-y-4 lg:col-span-5`}
+              className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5"
             >
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-base font-bold text-slate-800">
-                  Novo Medicamento / Insumo
-                </h2>
-              </div>
+              <h2 className="text-sm font-bold text-slate-800">
+                Novo Medicamento / Insumo
+              </h2>
 
               <label className={LABEL}>
                 Nome Comercial *
@@ -353,161 +459,149 @@ export default function AdminCadastrosPage() {
                 Apresentação *
                 <input
                   required
-                  placeholder="Ex: 2MG C/ 30 CPR"
                   value={apresentacao}
                   onChange={(e) => setApresentacao(e.target.value)}
+                  placeholder="Ex.: Comprimido 500mg"
                   className={CAMPO}
                 />
               </label>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className={LABEL}>
-                  Registro MS (13 dígitos)
-                  <input
-                    maxLength={13}
-                    value={registroMs}
-                    onChange={(e) => setRegistroMs(e.target.value)}
-                    className={CAMPO}
-                  />
-                </label>
-
-                <label className={LABEL}>
-                  Lista Controlada *
-                  <select
-                    value={listaControlada}
-                    onChange={(e) => setListaControlada(e.target.value)}
-                    className={CAMPO}
-                  >
-                    {[
-                      'A1', 'A2', 'A3', 'B1', 'B2',
-                      'C1', 'C2', 'C5', 'AM', 'GLP1',
-                    ].map((l) => (
-                      <option key={l} value={l}>
-                        Lista {l}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
+              <label className={LABEL}>
+                Registro MS (13 dígitos)
+                <input
+                  value={registroMs}
+                  onChange={(e) =>
+                    setRegistroMs(e.target.value.replace(/\D/g, '').slice(0, 13))
+                  }
+                  inputMode="numeric"
+                  maxLength={13}
+                  className={CAMPO}
+                />
+              </label>
 
               <label className={LABEL}>
-                Unidade
+                Lista Controlada *
+                <select
+                  required
+                  value={listaControlada}
+                  onChange={(e) => setListaControlada(e.target.value)}
+                  className={CAMPO}
+                >
+                  {[
+                    'A1', 'A2', 'A3', 'B1', 'B2',
+                    'C1', 'C2', 'C5', 'AM', 'GLP1',
+                  ].map((lista) => (
+                    <option key={lista} value={lista}>
+                      {lista}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className={LABEL}>
+                Unidade de Medida
                 <input
                   value={unidadePadrao}
                   onChange={(e) => setUnidadePadrao(e.target.value)}
+                  placeholder="Ex.: UN, CAIXA, FRASCO"
                   className={CAMPO}
                 />
-              </label>
-
-              <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={isInsumo}
-                  onChange={(e) => setIsInsumo(e.target.checked)}
-                  className="h-4 w-4 rounded border-slate-300"
-                />
-                Cadastrar como insumo
               </label>
 
               <button
                 type="submit"
                 disabled={salvando}
-                className={BOTAO}
+                className={`${BOTAO} w-full`}
               >
                 {salvando ? 'Salvando...' : 'Cadastrar no Catálogo'}
               </button>
             </form>
 
-            <section className={`${CARD} lg:col-span-7`}>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">
-                    Catálogo Sanitário Ativo
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Medicamentos e insumos cadastrados.
-                  </p>
-                </div>
-
-                <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-700">
-                  {produtos.length} registros
-                </span>
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
+              <div className="border-b border-slate-200 p-5">
+                <h2 className="text-sm font-bold text-slate-800">
+                  Catálogo Sanitário Ativo
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Medicamentos e insumos cadastrados no sistema.
+                </p>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                      <th className="px-3 py-3 font-semibold">Lista</th>
-                      <th className="px-3 py-3 font-semibold">
+                <table className="w-full min-w-[600px] text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Lista</th>
+                      <th className="px-4 py-3 font-semibold">
                         Medicamento / Princípio Ativo
                       </th>
-                      <th className="px-3 py-3 font-semibold">Reg. MS</th>
-                      <th className="px-3 py-3 font-semibold">Unidade</th>
+                      <th className="px-4 py-3 font-semibold">Reg. MS</th>
+                      <th className="px-4 py-3 font-semibold">Unidade</th>
                     </tr>
                   </thead>
 
-                  <tbody>
-                    {produtos.map((p) => (
-                      <tr
-                        key={p.id}
-                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-                      >
-                        <td className="px-3 py-3">
-                          <span className="rounded-md bg-cyan-50 px-2 py-1 font-semibold text-cyan-700">
-                            {p.listaControlada}
-                          </span>
-                        </td>
-
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-800">
-                            {p.nomeComercial}
-                          </p>
-                          <p className="mt-1 text-slate-500">
-                            {p.principioAtivo} • {p.apresentacao}
-                          </p>
-                        </td>
-
-                        <td className="px-3 py-3 text-slate-600">
-                          {p.registroMs || '-'}
-                        </td>
-
-                        <td className="px-3 py-3 text-slate-600">
-                          {p.unidadePadrao}
-                        </td>
-                      </tr>
-                    ))}
-
-                    {produtos.length === 0 && (
+                  <tbody className="divide-y divide-slate-100">
+                    {produtos.length === 0 ? (
                       <tr>
                         <td
                           colSpan={4}
-                          className="px-3 py-8 text-center text-slate-400"
+                          className="px-4 py-8 text-center text-slate-400"
                         >
                           Nenhum produto cadastrado.
                         </td>
                       </tr>
+                    ) : (
+                      produtos.map((p) => (
+                        <tr key={p.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3">
+                            <span className="rounded-md bg-cyan-50 px-2 py-1 font-semibold text-cyan-700">
+                              {p.listaControlada}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-800">
+                              {p.nomeComercial}
+                            </div>
+                            <div className="mt-1 text-slate-500">
+                              {p.principioAtivo} • {p.apresentacao}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-slate-600">
+                            {p.registroMs || '-'}
+                          </td>
+
+                          <td className="px-4 py-3 text-slate-600">
+                            {p.unidadePadrao}
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
+                {produtos.length} registro(s) no catálogo.
               </div>
             </section>
           </div>
         )}
 
-        {/* ABA 2: USUÁRIOS */}
+        {/* =====================================================
+            ABA 2 - USUÁRIOS
+        ====================================================== */}
         {aba === 'usuarios' && (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
 
             <form
               onSubmit={salvarUsuario}
-              className={`${CARD} space-y-4 lg:col-span-5`}
+              className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5"
             >
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-base font-bold text-slate-800">
-                  Novo Colaborador
-                </h2>
-              </div>
+              <h2 className="text-sm font-bold text-slate-800">
+                Novo Colaborador
+              </h2>
 
               <label className={LABEL}>
                 Nome Completo *
@@ -534,9 +628,12 @@ export default function AdminCadastrosPage() {
                 CPF (11 dígitos) *
                 <input
                   required
-                  maxLength={11}
                   value={userCpf}
-                  onChange={(e) => setUserCpf(e.target.value)}
+                  onChange={(e) =>
+                    setUserCpf(e.target.value.replace(/\D/g, '').slice(0, 11))
+                  }
+                  inputMode="numeric"
+                  maxLength={11}
                   className={CAMPO}
                 />
               </label>
@@ -548,6 +645,7 @@ export default function AdminCadastrosPage() {
                   type="password"
                   value={userSenha}
                   onChange={(e) => setUserSenha(e.target.value)}
+                  minLength={6}
                   className={CAMPO}
                 />
               </label>
@@ -571,7 +669,7 @@ export default function AdminCadastrosPage() {
               </label>
 
               {isFarmaceutico && (
-                <div className="grid grid-cols-1 gap-3 rounded-lg border border-cyan-100 bg-cyan-50/50 p-3 sm:grid-cols-2">
+                <>
                   <label className={LABEL}>
                     Número CRF *
                     <input
@@ -590,14 +688,14 @@ export default function AdminCadastrosPage() {
                       onChange={(e) => setUserCrfUf(e.target.value)}
                       className={CAMPO}
                     >
-                      {estados.map((estado) => (
+                      {ESTADOS.map((estado) => (
                         <option key={estado} value={estado}>
                           {estado}
                         </option>
                       ))}
                     </select>
                   </label>
-                </div>
+                </>
               )}
 
               {farmacias.length > 1 && (
@@ -608,10 +706,10 @@ export default function AdminCadastrosPage() {
                     onChange={(e) => setUserFarmaciaId(e.target.value)}
                     className={CAMPO}
                   >
-                    <option value="">Selecionar unidade</option>
-                    {farmacias.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.nomeFantasia}
+                    <option value="">Selecione uma unidade</option>
+                    {farmacias.map((farmacia) => (
+                      <option key={farmacia.id} value={farmacia.id}>
+                        {farmacia.nomeFantasia}
                       </option>
                     ))}
                   </select>
@@ -621,97 +719,89 @@ export default function AdminCadastrosPage() {
               <button
                 type="submit"
                 disabled={salvando}
-                className={BOTAO}
+                className={`${BOTAO} w-full`}
               >
                 {salvando ? 'Salvando...' : 'Cadastrar Usuário'}
               </button>
             </form>
 
-            <section className={`${CARD} lg:col-span-7`}>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">
-                    Equipe Cadastrada
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Colaboradores e perfis sanitários.
-                  </p>
-                </div>
-
-                <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-700">
-                  {usuarios.length} colaboradores
-                </span>
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
+              <div className="border-b border-slate-200 p-5">
+                <h2 className="text-sm font-bold text-slate-800">
+                  Equipe Cadastrada
+                </h2>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[500px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                      <th className="px-3 py-3 font-semibold">
+                <table className="w-full min-w-[500px] text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">
                         Nome / E-mail
                       </th>
-                      <th className="px-3 py-3 font-semibold">Perfil</th>
-                      <th className="px-3 py-3 font-semibold">CRF</th>
+                      <th className="px-4 py-3 font-semibold">Perfil</th>
+                      <th className="px-4 py-3 font-semibold">CRF</th>
                     </tr>
                   </thead>
 
-                  <tbody>
-                    {usuarios.map((u) => (
-                      <tr
-                        key={u.id}
-                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-                      >
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-800">
-                            {u.nome}
-                          </p>
-                          <p className="mt-1 text-slate-500">
-                            {u.email}
-                          </p>
-                        </td>
-
-                        <td className="px-3 py-3 text-slate-600">
-                          {u.perfil}
-                        </td>
-
-                        <td className="px-3 py-3 text-slate-600">
-                          {u.crfNumero
-                            ? `${u.crfNumero}/${u.crfUf}`
-                            : '—'}
-                        </td>
-                      </tr>
-                    ))}
-
-                    {usuarios.length === 0 && (
+                  <tbody className="divide-y divide-slate-100">
+                    {usuarios.length === 0 ? (
                       <tr>
                         <td
                           colSpan={3}
-                          className="px-3 py-8 text-center text-slate-400"
+                          className="px-4 py-8 text-center text-slate-400"
                         >
                           Nenhum colaborador cadastrado.
                         </td>
                       </tr>
+                    ) : (
+                      usuarios.map((u) => (
+                        <tr key={u.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-800">
+                              {u.nome}
+                            </div>
+                            <div className="mt-1 text-slate-500">
+                              {u.email}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-slate-600">
+                            {u.perfil}
+                          </td>
+
+                          <td className="px-4 py-3 text-slate-600">
+                            {u.crfNumero
+                              ? `${u.crfNumero}/${u.crfUf || ''}`
+                              : '—'}
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
+                {usuarios.length} colaborador(es) cadastrado(s).
               </div>
             </section>
           </div>
         )}
 
-        {/* ABA 3: FARMÁCIAS */}
+        {/* =====================================================
+            ABA 3 - FARMÁCIAS
+        ====================================================== */}
         {aba === 'farmacias' && (
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
 
             <form
               onSubmit={salvarFarmacia}
-              className={`${CARD} space-y-4 lg:col-span-5`}
+              className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5"
             >
-              <div className="border-b border-slate-100 pb-3">
-                <h2 className="text-base font-bold text-slate-800">
-                  Nova Farmácia / Filial
-                </h2>
-              </div>
+              <h2 className="text-sm font-bold text-slate-800">
+                Nova Farmácia / Filial
+              </h2>
 
               <label className={LABEL}>
                 Razão Social *
@@ -737,9 +827,12 @@ export default function AdminCadastrosPage() {
                 CNPJ (14 dígitos) *
                 <input
                   required
-                  maxLength={14}
                   value={cnpj}
-                  onChange={(e) => setCnpj(e.target.value)}
+                  onChange={(e) =>
+                    setCnpj(e.target.value.replace(/\D/g, '').slice(0, 14))
+                  }
+                  inputMode="numeric"
+                  maxLength={14}
                   className={CAMPO}
                 />
               </label>
@@ -782,7 +875,7 @@ export default function AdminCadastrosPage() {
                     onChange={(e) => setUf(e.target.value)}
                     className={CAMPO}
                   >
-                    {estados.map((estado) => (
+                    {ESTADOS.map((estado) => (
                       <option key={estado} value={estado}>
                         {estado}
                       </option>
@@ -794,9 +887,12 @@ export default function AdminCadastrosPage() {
                   CEP *
                   <input
                     required
-                    maxLength={8}
                     value={cep}
-                    onChange={(e) => setCep(e.target.value)}
+                    onChange={(e) =>
+                      setCep(e.target.value.replace(/\D/g, '').slice(0, 8))
+                    }
+                    inputMode="numeric"
+                    maxLength={8}
                     className={CAMPO}
                   />
                 </label>
@@ -805,81 +901,203 @@ export default function AdminCadastrosPage() {
               <button
                 type="submit"
                 disabled={salvando}
-                className={BOTAO}
+                className={`${BOTAO} w-full`}
               >
                 {salvando ? 'Salvando...' : 'Cadastrar Unidade'}
               </button>
             </form>
 
-            <section className={`${CARD} lg:col-span-7`}>
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
-                <div>
-                  <h2 className="text-base font-bold text-slate-800">
-                    Unidades Vinculadas
-                  </h2>
-                  <p className="mt-1 text-xs text-slate-500">
-                    Farmácias e filiais cadastradas.
-                  </p>
-                </div>
-
-                <span className="rounded-full bg-cyan-50 px-3 py-1 text-xs font-semibold text-cyan-700">
-                  {farmacias.length} unidades
-                </span>
+            <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm lg:col-span-7">
+              <div className="border-b border-slate-200 p-5">
+                <h2 className="text-sm font-bold text-slate-800">
+                  Unidades Vinculadas
+                </h2>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[500px] border-collapse text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                      <th className="px-3 py-3 font-semibold">
+                <table className="w-full min-w-[500px] text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">
                         Unidade / Razão Social
                       </th>
-                      <th className="px-3 py-3 font-semibold">CNPJ</th>
-                      <th className="px-3 py-3 font-semibold">Cidade/UF</th>
+                      <th className="px-4 py-3 font-semibold">CNPJ</th>
+                      <th className="px-4 py-3 font-semibold">
+                        Cidade/UF
+                      </th>
                     </tr>
                   </thead>
 
-                  <tbody>
-                    {farmacias.map((f) => (
-                      <tr
-                        key={f.id}
-                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50"
-                      >
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-800">
-                            {f.nomeFantasia}
-                          </p>
-                          <p className="mt-1 text-slate-500">
-                            {f.razaoSocial}
-                          </p>
-                        </td>
-
-                        <td className="px-3 py-3 text-slate-600">
-                          {f.cnpj}
-                        </td>
-
-                        <td className="px-3 py-3 text-slate-600">
-                          {f.cidade}/{f.uf}
-                        </td>
-                      </tr>
-                    ))}
-
-                    {farmacias.length === 0 && (
+                  <tbody className="divide-y divide-slate-100">
+                    {farmacias.length === 0 ? (
                       <tr>
                         <td
                           colSpan={3}
-                          className="px-3 py-8 text-center text-slate-400"
+                          className="px-4 py-8 text-center text-slate-400"
                         >
                           Nenhuma unidade cadastrada.
                         </td>
                       </tr>
+                    ) : (
+                      farmacias.map((f) => (
+                        <tr key={f.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-slate-800">
+                              {f.nomeFantasia}
+                            </div>
+                            <div className="mt-1 text-slate-500">
+                              {f.razaoSocial}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3 text-slate-600">
+                            {f.cnpj}
+                          </td>
+
+                          <td className="px-4 py-3 text-slate-600">
+                            {f.cidade}/{f.uf}
+                          </td>
+                        </tr>
+                      ))
                     )}
                   </tbody>
                 </table>
               </div>
+
+              <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
+                {farmacias.length} unidade(s) cadastrada(s).
+              </div>
             </section>
           </div>
         )}
+
+        {/* =====================================================
+            ABA 4 - LEADS
+        ====================================================== */}
+        {aba === 'leads' && (
+          <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-5">
+              <div>
+                <h2 className="text-sm font-bold text-slate-800">
+                  Solicitações de Demonstração (Landing Page)
+                </h2>
+
+                <p className="mt-1 text-xs text-slate-500">
+                  Drogarias e redes interessadas captadas diretamente pelo site korasys.com.br
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={carregarTudo}
+                disabled={carregando}
+                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${carregando ? 'animate-spin' : ''}`}
+                />
+                Atualizar
+              </button>
+            </div>
+
+            {leads.length === 0 ? (
+              <div className="px-5 py-14 text-center">
+                <MessageSquarePlus className="mx-auto h-9 w-9 text-slate-300" />
+
+                <p className="mt-3 text-sm font-semibold text-slate-600">
+                  Nenhuma solicitação de demonstração recebida ainda.
+                </p>
+
+                <p className="mt-1 text-xs text-slate-400">
+                  Quando alguém preencher o formulário do site, o contato aparecerá aqui.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[850px] text-left text-xs">
+                  <thead className="bg-slate-50 text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Data</th>
+                      <th className="px-4 py-3 font-semibold">
+                        Farmácia / Drogaria
+                      </th>
+                      <th className="px-4 py-3 font-semibold">
+                        Responsável
+                      </th>
+                      <th className="px-4 py-3 font-semibold">UF</th>
+                      <th className="px-4 py-3 font-semibold">WhatsApp</th>
+                      <th className="px-4 py-3 font-semibold">
+                        Status Comercial
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {leads.map((lead) => (
+                      <tr key={lead.id} className="hover:bg-slate-50">
+                        <td className="whitespace-nowrap px-4 py-3 text-slate-500">
+                          {formatarData(lead.criadoEm)}
+                        </td>
+
+                        <td className="px-4 py-3 font-semibold text-slate-800">
+                          {lead.farmacia}
+                        </td>
+
+                        <td className="px-4 py-3 text-slate-600">
+                          {lead.responsavel}
+                        </td>
+
+                        <td className="px-4 py-3 text-slate-600">
+                          {lead.uf}
+                        </td>
+
+                        <td className="px-4 py-3">
+                          <a
+                            href={linkWhatsApp(lead.whatsapp)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 hover:text-emerald-800"
+                          >
+                            {lead.whatsapp}
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </td>
+
+                        <td className="px-4 py-3">
+                          <select
+                            value={lead.status}
+                            onChange={(e) =>
+                              alterarStatusLead(lead.id, e.target.value)
+                            }
+                            className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700 focus:border-cyan-600 focus:outline-none"
+                          >
+                            {!STATUS_LEAD.includes(lead.status) && (
+                              <option value={lead.status}>
+                                {lead.status}
+                              </option>
+                            )}
+
+                            {STATUS_LEAD.map((status) => (
+                              <option key={status} value={status}>
+                                {status.replace(/_/g, ' ')}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="border-t border-slate-100 px-4 py-3 text-xs text-slate-400">
+              {leads.length} solicitação(ões) recebida(s).
+            </div>
+          </section>
+        )}
+
       </div>
     </AppShell>
   );

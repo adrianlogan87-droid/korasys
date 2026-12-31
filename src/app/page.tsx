@@ -1,4 +1,4 @@
-﻿
+�
 'use client';
 
 import React, { useState } from 'react';
@@ -54,7 +54,7 @@ export default function LandingPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setErro(data.erro || 'NÃ£o foi possÃ­vel enviar.');
+        setErro(data.erro || 'Não foi possível enviar.');
         return;
       }
 
@@ -64,7 +64,7 @@ export default function LandingPage() {
       setWhatsapp('');
 
     } catch {
-      setErro('Erro de conexÃ£o. Tente novamente.');
+      setErro('Erro de conexão. Tente novamente.');
 
     } finally {
       setEnviando(false);
@@ -74,7 +74,7 @@ export default function LandingPage() {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
 
-      {/* CABEÃ‡ALHO */}
+      {/* CABE�!ALHO */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-[#1E1B4B]/95 backdrop-blur text-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
 
@@ -102,13 +102,13 @@ export default function LandingPage() {
             href="/login"
             className="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-bold text-[#1E1B4B] shadow hover:bg-cyan-400 transition"
           >
-            Entrar no Sistema â†’
+            Entrar no Sistema � 
           </Link>
 
         </div>
       </header>
 
-      {/* APRESENTAÃ‡ÃƒO PRINCIPAL */}
+      {/* APRESENTA�!ÒO PRINCIPAL */}
       <section className="bg-[#1E1B4B] pt-16 pb-24 text-white">
         <div className="mx-auto max-w-6xl px-6 grid grid-cols-1 gap-12 lg:grid-cols-12 items-center">
 
@@ -116,22 +116,22 @@ export default function LandingPage() {
 
             <span className="inline-flex items-center gap-2 rounded-full bg-cyan-500/15 px-3.5 py-1 text-xs font-semibold text-cyan-300 ring-1 ring-cyan-400/30">
               <Sparkles className="h-3.5 w-3.5" />
-              Nova GeraÃ§Ã£o em EscrituraÃ§Ã£o SanitÃ¡ria â€¢ SNGPC & SNCR
+              Nova Geração em Escrituração Sanitária ⬢ SNGPC & SNCR
             </span>
 
             <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl leading-tight">
-              Zero autuaÃ§Ãµes da VISA.{' '}
+              Zero autuações da VISA.{' '}
               <span className="text-cyan-400">
                 Controle especial inteligente
               </span>{' '}
-              no balcÃ£o da sua farmÃ¡cia.
+              no balcão da sua farmácia.
             </h1>
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-              Substitua softwares lentos e propensos a erros de digitaÃ§Ã£o.
-              O <strong>KoraSys</strong> lÃª receitas por foto com IA,
+              Substitua softwares lentos e propensos a erros de digitação.
+              O <strong>KoraSys</strong> lê receitas por foto com IA,
               bloqueia irregularidades da Portaria 344/98 antes da venda,
-              importa NF-e via tag &lt;rastro&gt; e gera balanÃ§os oficiais em PDF.
+              importa NF-e via tag &lt;rastro&gt; e gera balanços oficiais em PDF.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">
@@ -140,7 +140,7 @@ export default function LandingPage() {
                 href="#demonstracao"
                 className="inline-flex items-center gap-2 rounded-xl bg-cyan-500 px-6 py-3.5 text-sm font-bold text-[#1E1B4B] shadow-lg hover:bg-cyan-400 transition"
               >
-                Solicitar Acesso para Minha FarmÃ¡cia
+                Solicitar Acesso para Minha Farmácia
                 <ArrowRight className="h-4 w-4" />
               </a>
 
@@ -162,25 +162,25 @@ export default function LandingPage() {
 
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-cyan-400" />
-                ProntidÃ£o SNCR & GLP-1
+                Prontidão SNCR & GLP-1
               </span>
 
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-cyan-400" />
-                Auditoria ImutÃ¡vel
+                Auditoria Imutável
               </span>
 
             </div>
           </div>
 
-          {/* MOTOR SANITÃRIO */}
+          {/* MOTOR SANITÁRIO */}
           <div className="lg:col-span-5">
             <div className="rounded-2xl border border-white/15 bg-white/5 p-6 backdrop-blur space-y-4 shadow-2xl">
 
               <div className="flex items-center justify-between border-b border-white/10 pb-3">
 
                 <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
-                  Motor SanitÃ¡rio Preventivo
+                  Motor Sanitário Preventivo
                 </span>
 
                 <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
@@ -197,14 +197,14 @@ export default function LandingPage() {
                   </p>
 
                   <p className="mt-1 text-slate-300">
-                    Fotografe a notificaÃ§Ã£o amarela, azul ou receita branca
+                    Fotografe a notificação amarela, azul ou receita branca
                     e preencha CRM, data e medicamento em segundos.
                   </p>
                 </div>
 
                 <div className="rounded-xl bg-white/10 p-3.5">
                   <p className="font-bold text-white">
-                    2. Bloqueio Antes da DispensaÃ§Ã£o
+                    2. Bloqueio Antes da Dispensação
                   </p>
 
                   <p className="mt-1 text-slate-300">
@@ -215,12 +215,12 @@ export default function LandingPage() {
 
                 <div className="rounded-xl bg-white/10 p-3.5">
                   <p className="font-bold text-white">
-                    3. XML SNGPC + BalanÃ§os BMPO/RMNR
+                    3. XML SNGPC + Balanços BMPO/RMNR
                   </p>
 
                   <p className="mt-1 text-slate-300">
-                    GeraÃ§Ã£o automÃ¡tica de arquivos com Hash MD5
-                    e PDFs prontos para assinatura do FarmacÃªutico RT.
+                    Geração automática de arquivos com Hash MD5
+                    e PDFs prontos para assinatura do Farmacêutico RT.
                   </p>
                 </div>
 
@@ -240,11 +240,11 @@ export default function LandingPage() {
         <div className="text-center max-w-2xl mx-auto space-y-2">
 
           <p className="text-xs font-bold uppercase tracking-widest text-cyan-700">
-            Projetado para o FarmacÃªutico RT e o BalcÃ£o
+            Projetado para o Farmacêutico RT e o Balcão
           </p>
 
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-            Tudo o que a escrituraÃ§Ã£o sanitÃ¡ria exige,
+            Tudo o que a escrituração sanitária exige,
             sem planilhas paralelas
           </h2>
 
@@ -265,7 +265,7 @@ export default function LandingPage() {
 
             <p className="text-xs text-slate-600 leading-relaxed">
               Regras parametrizadas por lista (A1 a C5, Antimicrobianos
-              e GLP-1). Impede venda de receita vencida, notificaÃ§Ã£o
+              e GLP-1). Impede venda de receita vencida, notificação
               de outra UF ou lote expirado.
             </p>
 
@@ -284,13 +284,13 @@ export default function LandingPage() {
 
             <p className="text-xs text-slate-600 leading-relaxed">
               Importe o XML da distribuidora e alimente automaticamente
-              Registro MS, nÃºmero de lote, fabricaÃ§Ã£o e validade
-              sem digitar uma Ãºnica linha.
+              Registro MS, número de lote, fabricação e validade
+              sem digitar uma única linha.
             </p>
 
           </div>
 
-          {/* BALANÃ‡OS */}
+          {/* BALAN�!OS */}
           <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
 
             <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-50 text-cyan-700">
@@ -298,13 +298,13 @@ export default function LandingPage() {
             </div>
 
             <h3 className="font-bold text-base">
-              BalanÃ§os Oficiais BMPO, RMNRA e RMNRB2
+              Balanços Oficiais BMPO, RMNRA e RMNRB2
             </h3>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Emita em um clique os balanÃ§os trimestrais/anuais
-              e relaÃ§Ãµes mensais de notificaÃ§Ãµes em PDF formatados
-              para protocolar na VigilÃ¢ncia SanitÃ¡ria.
+              Emita em um clique os balanços trimestrais/anuais
+              e relações mensais de notificações em PDF formatados
+              para protocolar na Vigilância Sanitária.
             </p>
 
           </div>
@@ -317,13 +317,13 @@ export default function LandingPage() {
             </div>
 
             <h3 className="font-bold text-base">
-              SegregaÃ§Ã£o por Perfil e CRF (RBAC)
+              Segregação por Perfil e CRF (RBAC)
             </h3>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Balconistas operam o atendimento rÃ¡pido com atalhos
-              de teclado, enquanto transmissÃµes SNGPC e estornos
-              exigem CRF ativo do FarmacÃªutico.
+              Balconistas operam o atendimento rápido com atalhos
+              de teclado, enquanto transmissões SNGPC e estornos
+              exigem CRF ativo do Farmacêutico.
             </p>
 
           </div>
@@ -336,13 +336,13 @@ export default function LandingPage() {
             </div>
 
             <h3 className="font-bold text-base">
-              Estoque FEFO e Estorno AuditÃ¡vel
+              Estoque FEFO e Estorno Auditável
             </h3>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Sugere automaticamente o lote com vencimento mais prÃ³ximo
-              e registra estornos com lanÃ§amento compensatÃ³rio
-              e justificativa sanitÃ¡ria.
+              Sugere automaticamente o lote com vencimento mais próximo
+              e registra estornos com lançamento compensatório
+              e justificativa sanitária.
             </p>
 
           </div>
@@ -355,12 +355,12 @@ export default function LandingPage() {
             </div>
 
             <h3 className="font-bold text-base">
-              Multi-Loja e Backup ContÃ­nuo
+              Multi-Loja e Backup Contínuo
             </h3>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Gerencie uma ou vÃ¡rias filiais de qualquer navegador,
-              com criptografia TLS e zero risco de perder inventÃ¡rio
+              Gerencie uma ou várias filiais de qualquer navegador,
+              com criptografia TLS e zero risco de perder inventário
               por falha em computador local.
             </p>
 
@@ -369,7 +369,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* IMPLANTAÃ‡ÃƒO ASSISTIDA */}
+      {/* IMPLANTA�!ÒO ASSISTIDA */}
       <section
         id="demonstracao"
         className="bg-[#1E1B4B] py-20 text-white"
@@ -383,7 +383,7 @@ export default function LandingPage() {
 
               <span className="inline-flex items-center gap-2 rounded-full bg-cyan-500/15 px-3 py-1 text-xs font-semibold text-cyan-300">
                 <Sparkles className="h-4 w-4" />
-                ImplantaÃ§Ã£o Assistida
+                Implantação Assistida
               </span>
 
               <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight">
@@ -392,8 +392,8 @@ export default function LandingPage() {
 
               <p className="text-sm leading-relaxed text-slate-300">
                 Preencha os dados ao lado para liberar o ambiente
-                da sua farmÃ¡cia com importaÃ§Ã£o do seu inventÃ¡rio inicial
-                e treinamento para a equipe de balcÃ£o e RT.
+                da sua farmácia com importação do seu inventário inicial
+                e treinamento para a equipe de balcão e RT.
               </p>
 
               <div className="space-y-4 text-sm text-slate-300">
@@ -401,28 +401,28 @@ export default function LandingPage() {
                 <div className="flex items-start gap-3">
                   <PackageCheck className="h-5 w-5 shrink-0 text-cyan-400" />
                   <span>
-                    ImportaÃ§Ã£o e configuraÃ§Ã£o do inventÃ¡rio inicial.
+                    Importação e configuração do inventário inicial.
                   </span>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <ClipboardCheck className="h-5 w-5 shrink-0 text-cyan-400" />
                   <span>
-                    Treinamento para farmacÃªuticos RT e equipe de balcÃ£o.
+                    Treinamento para farmacêuticos RT e equipe de balcão.
                   </span>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <Building2 className="h-5 w-5 shrink-0 text-cyan-400" />
                   <span>
-                    Estrutura preparada para uma ou vÃ¡rias filiais.
+                    Estrutura preparada para uma ou várias filiais.
                   </span>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <Cloud className="h-5 w-5 shrink-0 text-cyan-400" />
                   <span>
-                    Ambiente acessÃ­vel pela nuvem.
+                    Ambiente acessível pela nuvem.
                   </span>
                 </div>
 
@@ -436,12 +436,12 @@ export default function LandingPage() {
                 >
                   Entrar no Sistema
                 </Link>{' '}
-                e utilize o acesso de demonstraÃ§Ã£o disponÃ­vel na tela de login.
+                e utilize o acesso de demonstração disponível na tela de login.
               </p>
 
             </div>
 
-            {/* FORMULÃRIO */}
+            {/* FORMULÁRIO */}
             <div className="rounded-2xl border border-white/10 bg-white p-7 text-slate-900 shadow-2xl">
 
               {enviado ? (
@@ -451,12 +451,12 @@ export default function LandingPage() {
                   <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-500" />
 
                   <h3 className="text-xl font-extrabold">
-                    SolicitaÃ§Ã£o Enviada!
+                    Solicitação Enviada!
                   </h3>
 
                   <p className="text-sm text-slate-600">
-                    Recebemos os dados da sua farmÃ¡cia.
-                    Em breve nossa equipe entrarÃ¡ em contato pelo WhatsApp.
+                    Recebemos os dados da sua farmácia.
+                    Em breve nossa equipe entrará em contato pelo WhatsApp.
                   </p>
 
                   <button
@@ -464,7 +464,7 @@ export default function LandingPage() {
                     onClick={() => setEnviado(false)}
                     className="mt-2 rounded-lg bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-700"
                   >
-                    Enviar outra solicitaÃ§Ã£o
+                    Enviar outra solicitação
                   </button>
 
                 </div>
@@ -478,7 +478,7 @@ export default function LandingPage() {
 
                   <div className="space-y-1">
                     <h3 className="text-xl font-extrabold">
-                      Solicitar DemonstraÃ§Ã£o
+                      Solicitar Demonstração
                     </h3>
 
                     <p className="text-xs text-slate-500">
@@ -492,11 +492,11 @@ export default function LandingPage() {
                     </div>
                   )}
 
-                  {/* FARMÃCIA */}
+                  {/* FARMÁCIA */}
                   <div className="space-y-1.5">
 
                     <label className="text-xs font-semibold">
-                      Nome da FarmÃ¡cia / Drogaria *
+                      Nome da Farmácia / Drogaria *
                     </label>
 
                     <input
@@ -510,7 +510,7 @@ export default function LandingPage() {
 
                   </div>
 
-                  {/* RESPONSÃVEL */}
+                  {/* RESPONSÁVEL */}
                   <div className="space-y-1.5">
 
                     <label className="text-xs font-semibold">
@@ -571,11 +571,11 @@ export default function LandingPage() {
                   >
                     {enviando
                       ? 'Enviando...'
-                      : 'Quero Conhecer o KoraSys â†’'}
+                      : 'Quero Conhecer o KoraSys � '}
                   </button>
 
                   <p className="text-[10px] text-center text-slate-400">
-                    * Campos obrigatÃ³rios.
+                    * Campos obrigatórios.
                   </p>
 
                 </form>
@@ -588,21 +588,21 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* RODAPÃ‰ */}
+      {/* RODAP�0 */}
       <footer className="border-t border-slate-200 bg-white py-8">
 
         <div className="mx-auto max-w-6xl px-6 text-center space-y-2">
 
           <p className="text-sm font-extrabold text-slate-800">
-            KoraSys â€” EscrituraÃ§Ã£o SanitÃ¡ria Inteligente
+            KoraSys � Escrituração Sanitária Inteligente
           </p>
 
           <p className="text-xs text-slate-500">
-            Conformidade Portaria SVS/MS nÂº 344/1998 â€¢ RDC 471/2021 â€¢ SNGPC â€¢ SNCR
+            Conformidade Portaria SVS/MS nº 344/1998 ⬢ RDC 471/2021 ⬢ SNGPC ⬢ SNCR
           </p>
 
           <p className="text-[10px] text-slate-400">
-            Â© 2026 KoraSys. Todos os direitos reservados.
+            © 2026 KoraSys. Todos os direitos reservados.
           </p>
 
         </div>

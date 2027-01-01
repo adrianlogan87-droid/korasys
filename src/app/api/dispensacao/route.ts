@@ -1,15 +1,13 @@
 // src/app/api/dispensacao/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import {
-  ListaControlada,
-  TipoReceituario,
-  ConselhoProfissional,
-  SexoPaciente,
-} from '@prisma/client';
+import { TipoReceituario, ConselhoProfissional } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { getSessaoAtual } from '@/lib/auth';
-import { validarDispensacaoSanitaria } from '@/lib/sanitario/validador';
+import {
+  InventoryLedgerService,
+  SanitaryBlockError,
+} from '@/domain/inventory-ledger';
 
 const NOME_CAMPO_AMIGAVEL: Record<string, string> = {
   dataVenda: 'Data da Venda',
@@ -23,42 +21,48 @@ const NOME_CAMPO_AMIGAVEL: Record<string, string> = {
   'receita.prescritor.numero': 'Número do Conselho',
   'receita.prescritor.uf': 'UF do Conselho',
   'receita.comprador.nome': 'Comprador',
-  'receita.comprador.numeroDocumento': 'RG / Órgão',
+  'receita.comprador.numeroDocumento': 'RG/Órgão',
   'receita.comprador.cpf': 'CPF',
   'receita.paciente.nome': 'Nome do Paciente',
   'receita.paciente.dataNascimento': 'Data de Nascimento do Paciente',
   'receita.paciente.sexo': 'Sexo do Paciente',
-  itens: 'Medicamentos',
+  itens: 'Medicamento',
 };
 
-const DispensacaoPayloadSchema = z.object({
-  dataVenda: z.string().datetime(),
+const dispensacaoSchema = z.object({
+  dataVenda: z.string().transform((v) => new Date(v)),
   receita: z.object({
-    tipoReceituario: z.nativeEnum(TipoReceituario),
-    numeroNotificacao: z.string().trim().nullable().optional(),
-    codigoValidacaoSncr: z.string().trim().nullable().optional(),
+    tipoReceituario: z.nativeEnum(TipoReceituario, {
+      message: 'selecione um medicamento válido para definir o tipo de receita',
+    }),
+    numeroNotificacao: z.string().optional().nullable(),
+    codigoValidacaoSncr: z.string().optional().nullable(),
     dataPrescricao: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'informe uma data válida'),
-    cid: z.string().trim().nullable().optional(),
+      .min(10, 'informe uma data de emissão válida')
+      .transform((v) => new Date(v)),
+    cid: z.string().optional().nullable(),
+    usoProlongado: z.boolean().optional(),
     prescritorNome: z
       .string()
       .trim()
       .min(3, 'preencha com o mínimo de 3 caracteres'),
     prescritor: z.object({
-      conselho: z.nativeEnum(ConselhoProfissional),
-      numero: z.string().trim().min(1, 'preencha o número do registro'),
-      uf: z.string().trim().length(2, 'preencha a sigla do estado com 2 letras'),
+      conselho: z.nativeEnum(ConselhoProfissional, {
+        message: 'selecione um conselho válido (CRM, CRO, CRMV ou RMS)',
+      }),
+      numero: z.string().trim().min(1, 'preencha o número do conselho'),
+      uf: z.string().trim().length(2, 'preencha a UF com 2 letras'),
     }),
+    compradorTipoDoc: z.string().default('RG'),
+    compradorOrgaoEmissor: z.string().optional(),
+    compradorUfDoc: z.string().length(2).optional(),
+    compradorEndereco: z.string().optional(),
     comprador: z.object({
       nome: z
         .string()
         .trim()
         .min(3, 'preencha com o mínimo de 3 caracteres'),
-      numeroDocumento: z
-        .string()
-        .trim()
-        .min(5, 'preencha o número do documento (mínimo de 5 caracteres)'),
       cpf: z
         .string()
         .trim()
@@ -66,30 +70,42 @@ const DispensacaoPayloadSchema = z.object({
           (val) => !val || val.replace(/\D/g, '').length === 11,
           'preencha com 11 dígitos'
         )
-        .nullable()
-        .optional(),
+        .optional()
+        .nullable(),
+      numeroDocumento: z
+        .string()
+        .trim()
+        .min(9, 'preencha com 9 dígitos'),
     }),
     paciente: z
       .object({
         nome: z
           .string()
           .trim()
-          .min(3, 'preencha com o mínimo de 3 caracteres'),
-        dataNascimento: z.string().nullable().optional(),
-        sexo: z.nativeEnum(SexoPaciente).nullable().optional(),
+          .min(3, 'preencha com o mínimo de 3 caracteres')
+          .optional()
+          .nullable(),
+        dataNascimento: z
+          .string()
+          .optional()
+          .nullable()
+          .transform((v) => (v ? new Date(v) : null)),
+        sexo: z.enum(['M', 'F']).optional().nullable(),
       })
-      .nullable()
-      .optional(),
+      .optional()
+      .nullable(),
   }),
   itens: z
     .array(
       z.object({
         loteEstoqueId: z.string().uuid('selecione um lote válido'),
-        quantidade: z.number().int().positive('informe uma quantidade maior que zero'),
+        quantidade: z.number().positive('informe uma quantidade maior que zero'),
         diasTratamentoPrescrito: z
           .number()
           .int()
-          .positive('informe os dias de tratamento'),
+          .positive('informe os dias de tratamento')
+          .optional(),
+        isInjetavel: z.boolean().optional(),
       })
     )
     .min(1, 'selecione pelo menos um medicamento'),
@@ -98,12 +114,12 @@ const DispensacaoPayloadSchema = z.object({
 export async function POST(req: NextRequest) {
   const sessao = await getSessaoAtual();
   if (!sessao) {
-    return NextResponse.json({ erro: 'Sessão expirada. Faça login novamente.' }, { status: 401 });
+    return NextResponse.json({ erro: 'Não autenticado.' }, { status: 401 });
   }
 
   try {
     const body = await req.json();
-    const parsed = DispensacaoPayloadSchema.safeParse(body);
+    const parsed = dispensacaoSchema.safeParse(body);
 
     if (!parsed.success) {
       const errosAmigaveis = parsed.error.issues.map((issue) => {
@@ -123,195 +139,41 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const dados = parsed.data;
-    const dataVenda = new Date(dados.dataVenda);
-    const dataPrescricao = new Date(`${dados.receita.dataPrescricao}T12:00:00Z`);
-
-    const resultado = await prisma.$transaction(async (tx) => {
-      const farmacia = await tx.farmacia.findUniqueOrThrow({
-        where: { id: sessao.farmaciaId },
-      });
-
-      const lotesIds = dados.itens.map((i) => i.loteEstoqueId);
-      const lotesDb = await tx.loteEstoque.findMany({
-        where: {
-          id: { in: lotesIds },
-          farmaciaId: sessao.farmaciaId,
-        },
-        include: { produto: true },
-      });
-
-      if (lotesDb.length !== lotesIds.length) {
-        return {
-          status: 404,
-          payload: {
-            sucesso: false,
-            erros: ['Um ou mais lotes selecionados não pertencem ao estoque desta farmácia.'],
-          },
-        };
-      }
-
-      const lotesMap = new Map(lotesDb.map((l) => [l.id, l]));
-
-      const medicamentosValidacao = dados.itens.map((item) => {
-        const lote = lotesMap.get(item.loteEstoqueId)!;
-        return {
-          produtoId: lote.produto.id,
-          nomeComercial: lote.produto.nomeComercial,
-          listaControlada: lote.produto.listaControlada as ListaControlada,
-          quantidadeDispensada: item.quantidade,
-          diasTratamentoPrescrito: item.diasTratamentoPrescrito,
-          lote: {
-            id: lote.id,
-            numeroLote: lote.numeroLote,
-            dataValidade: lote.dataValidade,
-            saldoAtual: Number(lote.saldoAtual),
-          },
-        };
-      });
-
-      let notificacaoJaUtilizada = false;
-      if (dados.receita.numeroNotificacao) {
-        const duplicada = await tx.receita.findFirst({
-          where: {
-            farmaciaId: sessao.farmaciaId,
-            numeroNotificacao: dados.receita.numeroNotificacao,
-            tipoReceituario: dados.receita.tipoReceituario,
-          },
-        });
-        notificacaoJaUtilizada = Boolean(duplicada);
-      }
-
-      const verificacao = validarDispensacaoSanitaria({
-        ufFarmacia: farmacia.uf,
-        dataVenda,
-        receita: {
-          tipoReceituario: dados.receita.tipoReceituario,
-          numeroNotificacao: dados.receita.numeroNotificacao,
-          codigoValidacaoSncr: dados.receita.codigoValidacaoSncr,
-          dataPrescricao,
-          cid: dados.receita.cid,
-          prescritor: dados.receita.prescritor,
-          comprador: dados.receita.comprador,
-          paciente: dados.receita.paciente
-            ? {
-                nome: dados.receita.paciente.nome,
-                dataNascimento: dados.receita.paciente.dataNascimento
-                  ? new Date(`${dados.receita.paciente.dataNascimento}T12:00:00Z`)
-                  : null,
-                sexo: dados.receita.paciente.sexo,
-              }
-            : null,
-        },
-        medicamentos: medicamentosValidacao,
-        notificacaoJaUtilizada,
-      });
-
-      if (!verificacao.aprovado) {
-        return {
-          status: 422,
-          payload: {
-            sucesso: false,
-            erros: verificacao.erros,
-            alertas: verificacao.alertas,
-          },
-        };
-      }
-
-      const prescritor = await tx.prescritor.upsert({
-        where: {
-          conselho_numero_uf: {
-            conselho: dados.receita.prescritor.conselho,
-            numero: dados.receita.prescritor.numero,
-            uf: dados.receita.prescritor.uf.toUpperCase(),
-          },
-        },
-        update: { nome: dados.receita.prescritorNome },
-        create: {
-          nome: dados.receita.prescritorNome,
-          conselho: dados.receita.prescritor.conselho,
-          numero: dados.receita.prescritor.numero,
-          uf: dados.receita.prescritor.uf.toUpperCase(),
-        },
-      });
-
-      const cpfLimpo = dados.receita.comprador.cpf
-        ? dados.receita.comprador.cpf.replace(/\D/g, '')
-        : null;
-
-      const comprador = await tx.comprador.create({
-        data: {
-          nome: dados.receita.comprador.nome,
-          numeroDocumento: dados.receita.comprador.numeroDocumento,
-          cpf: cpfLimpo,
-        },
-      });
-
-      const receitaCriada = await tx.receita.create({
-        data: {
-          farmaciaId: sessao.farmaciaId,
-          prescritorId: prescritor.id,
-          compradorId: comprador.id,
-          tipoReceituario: dados.receita.tipoReceituario,
-          numeroNotificacao: dados.receita.numeroNotificacao || null,
-          codigoValidacaoSncr: dados.receita.codigoValidacaoSncr || null,
-          dataPrescricao,
-          cid: dados.receita.cid || null,
-          usoProlongado: dados.itens.some((i) => i.diasTratamentoPrescrito > 30),
-          pacienteNome: dados.receita.paciente?.nome || null,
-          pacienteDataNasc: dados.receita.paciente?.dataNascimento
-            ? new Date(`${dados.receita.paciente.dataNascimento}T12:00:00Z`)
-            : null,
-          pacienteSexo: dados.receita.paciente?.sexo || null,
-        },
-      });
-
-      for (const item of dados.itens) {
-        const lote = lotesMap.get(item.loteEstoqueId)!;
-        const saldoAnterior = Number(lote.saldoAtual);
-        const saldoPosterior = saldoAnterior - item.quantidade;
-
-        if (saldoPosterior < 0) {
-          throw new Error(`Saldo insuficiente no lote ${lote.numeroLote} durante a transação.`);
-        }
-
-        await tx.loteEstoque.update({
-          where: { id: lote.id },
-          data: { saldoAtual: saldoPosterior },
-        });
-
-        await tx.movimentacao.create({
-          data: {
-            farmaciaId: sessao.farmaciaId,
-            loteEstoqueId: lote.id,
-            usuarioId: sessao.userId,
-            receitaId: receitaCriada.id,
-            tipo: 'SAIDA_VENDA',
-            quantidade: item.quantidade,
-            saldoAnterior,
-            saldoPosterior,
-            dataMovimentacao: dataVenda,
-            observacao: `Dispensação Receita ID ${receitaCriada.id.slice(0, 8)}`,
-          },
-        });
-      }
-
-      return {
-        status: 201,
-        payload: {
-          sucesso: true,
-          receitaId: receitaCriada.id,
-          alertas: verificacao.alertas,
-        },
-      };
+    const ledger = new InventoryLedgerService(prisma);
+    const resultado = await ledger.registrarDispensacaoVenda({
+      farmaciaId: sessao.farmaciaId,
+      usuarioId: sessao.userId,
+      ...parsed.data,
     });
 
-    return NextResponse.json(resultado.payload, { status: resultado.status });
+    return NextResponse.json(
+      {
+        sucesso: true,
+        receitaId: resultado.receitaId,
+        alertas: resultado.alertas,
+      },
+      { status: 201 }
+    );
   } catch (error) {
+    if (error instanceof SanitaryBlockError) {
+      return NextResponse.json(
+        {
+          sucesso: false,
+          erros: error.erros,
+          alertas: error.alertas,
+        },
+        { status: 422 }
+      );
+    }
+
     return NextResponse.json(
       {
         sucesso: false,
-        erros: [error instanceof Error ? error.message : 'Erro interno ao processar dispensação.'],
+        erros: [
+          error instanceof Error
+            ? error.message
+            : 'Erro interno ao processar dispensação.',
+        ],
       },
       { status: 500 }
     );

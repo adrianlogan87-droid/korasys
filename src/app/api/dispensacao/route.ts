@@ -291,28 +291,29 @@ export async function POST(req: NextRequest) {
             saldoAnterior,
             saldoPosterior,
             dataMovimentacao: dataVenda,
-Use o código com cuidado.
-observacao: Dispensação Receita ID ${receitaCriada.id.slice(0, 8)},
-},
-});
-}
-return {
-status: 201,
-payload: {
-sucesso: true,
-receitaId: receitaCriada.id,
-alertas: verificacao.alertas,
-},
-};
-});
-return NextResponse.json(resultado.payload, { status: resultado.status });
-} catch (error) {
-return NextResponse.json(
-{
-sucesso: false,
-erros: [error instanceof Error ? error.message : 'Erro interno ao processar dispensação.'],
-},
-{ status: 500 }
-);
-}
+            observacao: `Dispensação Receita ID ${receitaCriada.id.slice(0, 8)}`,
+          },
+        });
+      }
+
+      return {
+        status: 201,
+        payload: {
+          sucesso: true,
+          receitaId: receitaCriada.id,
+          alertas: verificacao.alertas,
+        },
+      };
+    });
+
+    return NextResponse.json(resultado.payload, { status: resultado.status });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        sucesso: false,
+        erros: [error instanceof Error ? error.message : 'Erro interno ao processar dispensação.'],
+      },
+      { status: 500 }
+    );
+  }
 }

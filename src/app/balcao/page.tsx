@@ -383,17 +383,19 @@ export default function BalcaoDispensacaoPage() {
                             <button
                               type="button"
                               onClick={() => selecionarLote(l)}
-                              className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50"
+                              className={`flex w-full cursor-pointer items-center justify-between p-2.5 text-left text-xs hover:bg-cyan-50 ${
+                                l.id === loteSelecionadoId ? 'bg-cyan-50/70' : ''
+                              }`}
                             >
                               <div>
-                                <span className="font-medium text-slate-800">
+                                <span className="font-semibold text-slate-900">
                                   {l.nomeComercial}
                                 </span>
-                                <span className="ml-2 text-xs text-slate-500">
-                                  {l.principioAtivo} • Lote {l.numeroLote}
+                                <span className="ml-2 text-slate-600">
+                                  {l.principioAtivo} • Lote {l.numeroLote} • Val: {l.validade}
                                 </span>
                               </div>
-                              <span className="text-xs font-medium text-slate-600">
+                              <span className="font-medium text-slate-700">
                                 Saldo: {l.saldo}
                               </span>
                             </button>

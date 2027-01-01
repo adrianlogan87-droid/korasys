@@ -111,9 +111,7 @@ export default function LandingPage() {
 
             <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
               Substitua softwares lentos e propensos a erros de digitação.
-              O <strong>KoraSys</strong> lê receitas por foto com IA,
-              bloqueia irregularidades da Portaria 344/98 antes da venda,
-              importa NF-e via tag &lt;rastro&gt; e gera balanços oficiais em PDF.
+              O <strong>KoraSys</strong> lê receitas por foto com recurso de IA, bloqueia irregularidades da Portaria 344/98 antes da venda, importa NF-e e gera balanços oficiais em PDF.
             </p>
 
             <div className="flex flex-wrap items-center gap-4 pt-2">

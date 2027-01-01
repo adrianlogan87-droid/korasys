@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Upload, Sparkles, CheckCircle2, AlertTriangle, RotateCcw } from 'lucide-react';
+import { Upload, Sparkles, CheckCircle2, AlertTriangle, RotateCcw, Search } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 type ListaControlada = 'A1' | 'A2' | 'A3' | 'B1' | 'B2' | 'C1' | 'C2' | 'C5' | 'AM' | 'GLP1';
@@ -66,7 +66,7 @@ function formularioVazio() {
     quantidade: '1',
     diasTratamento: '30',
     numeroNotificacao: '',
-    dataPrescricao:'',
+    dataPrescricao: '',
     cid: '',
     prescritorNome: '',
     conselho: 'CRM',
@@ -86,35 +86,24 @@ type Formulario = ReturnType<typeof formularioVazio>;
 export default function RegistroReceitaPage() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [dataHoje, setDataHoje] = useState('');
-
-useEffect(() => {
-  const hoje = hojeLocal();
-  setDataHoje(hoje);
-  setForm((atual) => ({ ...atual, dataPrescricao: atual.dataPrescricao || hoje }));
-}, []);
 
   const [lotes, setLotes] = useState<LoteOption[]>([]);
   const [form, setForm] = useState<Formulario>(formularioVazio);
+  const [dataHoje, setDataHoje] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [erros, setErros] = useState<string[]>([]);
   const [alertas, setAlertas] = useState<string[]>([]);
   const [sucesso, setSucesso] = useState<string | null>(null);
+
+  // Busca por digitação
+  const [buscaMedicamento, setBuscaMedicamento] = useState('');
+  const [mostrarLista, setMostrarLista] = useState(false);
 
   // Estados do OCR
   const [imagemPreview, setImagemPreview] = useState<string | null>(null);
   const [lendoOcr, setLendoOcr] = useState(false);
   const [resultadoOcr, setResultadoOcr] = useState<ResultadoOcr | null>(null);
   const [erroOcr, setErroOcr] = useState<string | null>(null);
-
-  // Identifica a leitura atual, para ignorar respostas de fotos descartadas
-  const leituraRef = useRef(0);
-
-  useEffect(() => {
-    return () => {
-      if (imagemPreview) URL.revokeObjectURL(imagemPreview);
-    };
-  }, [imagemPreview]);
 
   const carregarLotes = useCallback(async () => {
     try {
@@ -132,11 +121,30 @@ useEffect(() => {
   }, [router]);
 
   useEffect(() => {
+    const hoje = hojeLocal();
+    setDataHoje(hoje);
+    setForm((atual) => ({ ...atual, dataPrescricao: atual.dataPrescricao || hoje }));
     carregarLotes();
   }, [carregarLotes]);
 
   const lote = lotes.find((l) => l.id === form.loteId);
   const exigePaciente = lote ? LISTAS_COM_PACIENTE.includes(lote.lista) : false;
+
+  const termoBusca = buscaMedicamento.trim().toLowerCase();
+  const lotesFiltrados = termoBusca
+    ? lotes.filter(
+        (l) =>
+          l.nomeComercial.toLowerCase().includes(termoBusca) ||
+          l.principioAtivo.toLowerCase().includes(termoBusca) ||
+          l.numeroLote.toLowerCase().includes(termoBusca)
+      )
+    : lotes;
+
+  function selecionarLote(item: LoteOption) {
+    setForm((atual) => ({ ...atual, loteId: item.id }));
+    setBuscaMedicamento('');
+    setMostrarLista(false);
+  }
 
   function campo(nome: keyof Formulario) {
     return {
@@ -151,9 +159,10 @@ useEffect(() => {
   }
 
   function limpar() {
-    leituraRef.current += 1;
-    setLendoOcr(false);
-    setForm(formularioVazio());
+    const hoje = hojeLocal();
+    setForm({ ...formularioVazio(), dataPrescricao: hoje });
+    setBuscaMedicamento('');
+    setMostrarLista(false);
     setErros([]);
     setAlertas([]);
     setSucesso(null);
@@ -168,7 +177,6 @@ useEffect(() => {
     setResultadoOcr(null);
     setImagemPreview(URL.createObjectURL(arquivo));
     setLendoOcr(true);
-    const leitura = ++leituraRef.current;
 
     try {
       const formData = new FormData();
@@ -178,12 +186,7 @@ useEffect(() => {
         method: 'POST',
         body: formData,
       });
-      if (res.status === 401) {
-        router.push('/login');
-        return;
-      }
       const data = await res.json();
-      if (leitura !== leituraRef.current) return;
 
       if (!res.ok || !data.sucesso) {
         setErroOcr(data.erro || 'Não foi possível extrair os dados da imagem.');
@@ -193,7 +196,6 @@ useEffect(() => {
       const ocr: ResultadoOcr = data.dados;
       setResultadoOcr(ocr);
 
-      // Tenta localizar automaticamente o primeiro lote FEFO compatível no estoque
       const termoMed = (ocr.medicamentoDetectado || '').trim().toUpperCase();
       const loteEncontrado = termoMed
         ? lotes.find(
@@ -202,6 +204,12 @@ useEffect(() => {
               l.principioAtivo.toUpperCase().includes(termoMed)
           )
         : undefined;
+
+      if (!loteEncontrado && ocr.medicamentoDetectado) {
+        setBuscaMedicamento(ocr.medicamentoDetectado);
+      } else {
+        setBuscaMedicamento('');
+      }
 
       setForm((atual) => ({
         ...atual,
@@ -224,18 +232,23 @@ useEffect(() => {
         numeroConselho: ocr.numeroConselho || atual.numeroConselho,
         ufConselho: ocr.ufConselho?.length === 2 ? ocr.ufConselho.toUpperCase() : atual.ufConselho,
         pacienteNome: ocr.pacienteNome || atual.pacienteNome,
-        pacienteSexo: ocr.pacienteSexo === 'M' || ocr.pacienteSexo === 'F' ? ocr.pacienteSexo : atual.pacienteSexo,
+        pacienteSexo:
+          ocr.pacienteSexo === 'M' || ocr.pacienteSexo === 'F' ? ocr.pacienteSexo : atual.pacienteSexo,
       }));
     } catch {
-      if (leitura === leituraRef.current) setErroOcr('Erro de conexão ao analisar a receita.');
+      setErroOcr('Erro de conexão ao analisar a receita.');
     } finally {
-      if (leitura === leituraRef.current) setLendoOcr(false);
+      setLendoOcr(false);
     }
   }
 
   async function registrar(e: React.FormEvent) {
     e.preventDefault();
-    if (!lote || enviando || lendoOcr) return;
+    if (!lote) {
+      setErros(['Selecione um medicamento / lote válido antes de registrar.']);
+      return;
+    }
+    if (enviando) return;
     setErros([]);
     setAlertas([]);
     setSucesso(null);
@@ -289,12 +302,10 @@ useEffect(() => {
 
       const data = await res.json();
       setAlertas(data.alertas || []);
-
       if (!res.ok || !data.sucesso) {
         setErros(data.erros || ['Falha na validação sanitária.']);
         return;
       }
-
       limpar();
       setSucesso(`Dispensação registrada! ID Receita: ${data.receitaId.slice(0, 8)}...`);
       await carregarLotes();
@@ -306,20 +317,19 @@ useEffect(() => {
   }
 
   return (
-    <AppShell titulo="Registro de Receita Controlada" breadcrumb="Receitas > Novo Registro com OCR">
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
-        {/* Painel Esquerdo: Upload & Leitura Inteligente OCR */}
-        <section className={`${CARTAO} space-y-4 lg:col-span-4`}>
+    <AppShell titulo="Registro de Receita" breadcrumb="Receita > Novo Registro">
+      <div className="grid max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-3">
+        <aside className={`${CARTAO} space-y-4`}>
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
               <Sparkles className="h-4 w-4 text-cyan-600" />
               Receita Digitalizada / OCR
             </h2>
             {imagemPreview && (
               <button
                 type="button"
-                onClick={limpar}
-                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-slate-800"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1 text-xs font-medium text-cyan-700 hover:underline"
               >
                 <RotateCcw className="h-3 w-3" />
                 Nova foto
@@ -345,148 +355,173 @@ useEffect(() => {
               onClick={() => fileInputRef.current?.click()}
               className="flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 p-8 text-center transition hover:border-cyan-500 hover:bg-cyan-50/30"
             >
-              <Upload className="mb-2 h-8 w-8 text-slate-400" />
-              <span className="text-xs font-semibold text-slate-700">Enviar foto ou escanear receita</span>
-              <span className="mt-1 text-[11px] text-slate-500">
+              <Upload className="mb-2 h-6 w-6 text-slate-400" />
+              <span className="text-sm font-medium text-slate-700">Enviar foto ou escanear receita</span>
+              <span className="mt-1 text-xs text-slate-500">
                 A IA extrai CRM, data, medicamento e preenche os campos ao lado
               </span>
             </button>
           ) : (
-            <div className="space-y-3">
-              <img
-                src={imagemPreview}
-                alt="Pré-visualização da receita"
-                className="max-h-80 w-full rounded-lg border border-slate-200 object-contain"
-              />
-
-              {lendoOcr && (
-                <p role="status" className="animate-pulse text-xs font-medium text-cyan-700">
-                  Analisando prescrição e cruzando com estoque FEFO...
-                </p>
-              )}
-
-              {erroOcr && (
-                <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-800">
-                  {erroOcr}
-                </p>
-              )}
-
-              {resultadoOcr && (
-                <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-slate-700">Resumo da Extração</h3>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        resultadoOcr.confianca === 'ALTA'
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {resultadoOcr.confianca === 'ALTA' ? (
-                        <CheckCircle2 className="h-3 w-3" />
-                      ) : (
-                        <AlertTriangle className="h-3 w-3" />
-                      )}
-                      Confiança {resultadoOcr.confianca}
-                    </span>
-                  </div>
-                  <ul className="space-y-1 text-slate-600">
-                    <li>Medicamento: {resultadoOcr.medicamentoDetectado || 'Não identificada'}</li>
-                    <li>
-                      Prescritor: {resultadoOcr.conselho} {resultadoOcr.numeroConselho}/{resultadoOcr.ufConselho}
-                    </li>
-                    <li>Data: {resultadoOcr.dataPrescricao || 'Não identificada'}</li>
-                  </ul>
-                  <p className="text-[11px] text-amber-700">
-                    Confira os campos preenchidos ao lado antes de gravar.
-                  </p>
-                </div>
-              )}
-            </div>
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={imagemPreview} alt="Pré-visualização da receita" className="w-full rounded-lg border border-slate-200" />
           )}
-        </section>
 
-        {/* Painel Direito: Formulário Sanitário */}
-        <form onSubmit={registrar} className="space-y-6 lg:col-span-8">
-          {sucesso && (
-            <p
-              role="status"
-              className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-sm font-medium text-emerald-800"
-            >
-              {sucesso}
+          {lendoOcr && (
+            <p className="animate-pulse text-xs text-cyan-700">
+              Analisando prescrição e cruzando com estoque FEFO...
             </p>
           )}
+
+          {erroOcr && <p className="rounded-lg bg-red-50 p-3 text-xs text-red-700">{erroOcr}</p>}
+
+          {resultadoOcr && (
+            <div className="space-y-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-800">Resumo da Extração</span>
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    resultadoOcr.confianca === 'ALTA' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {resultadoOcr.confianca === 'ALTA' ? (
+                    <CheckCircle2 className="h-3 w-3" />
+                  ) : (
+                    <AlertTriangle className="h-3 w-3" />
+                  )}
+                  Confiança {resultadoOcr.confianca}
+                </span>
+              </div>
+              <ul className="list-disc space-y-1 pl-4">
+                <li>{resultadoOcr.medicamentoDetectado || 'Não identificada'}</li>
+                <li>
+                  {resultadoOcr.conselho} {resultadoOcr.numeroConselho}/{resultadoOcr.ufConselho}
+                </li>
+                <li>{resultadoOcr.dataPrescricao || 'Não identificada'}</li>
+              </ul>
+              <p className="text-slate-500">Confira os campos preenchidos ao lado antes de gravar.</p>
+            </div>
+          )}
+        </aside>
+
+        <form onSubmit={registrar} className="space-y-6 lg:col-span-2">
+          {sucesso && (
+            <div className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-sm font-medium text-emerald-900">
+              {sucesso}
+            </div>
+          )}
           {erros.length > 0 && (
-            <ul
-              role="alert"
-              className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800 list-disc pl-8 space-y-1"
-            >
+            <ul className="space-y-1 rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-900">
               {erros.map((erro, i) => (
-                <li key={i}>{erro}</li>
+                <li key={i}>• {erro}</li>
               ))}
             </ul>
           )}
           {alertas.length > 0 && (
-            <ul className="rounded-xl border-l-4 border-amber-500 bg-amber-50 p-4 text-sm text-amber-900 list-disc pl-8 space-y-1">
+            <ul className="space-y-1 rounded-xl border-l-4 border-amber-500 bg-amber-50 p-4 text-sm text-amber-900">
               {alertas.map((alerta, i) => (
-                <li key={i}>{alerta}</li>
+                <li key={i}>• {alerta}</li>
               ))}
             </ul>
           )}
 
-          <fieldset className={CARTAO}>
-            <h2 className="mb-3 text-sm font-bold text-slate-800">Medicamento e Dispensação</h2>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-medium text-slate-600 sm:col-span-2">
-                Medicamento / Lote (FEFO)
-                <select {...campo('loteId')} required>
-                  <option value="">Selecione...</option>
-                  {lotes.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.nomeComercial} ({l.principioAtivo}) | Lote {l.numeroLote} | Val: {l.validade} | Saldo:{' '}
-                      {l.saldo}
-                    </option>
-                  ))}
-                </select>
+          <section className={`${CARTAO} space-y-4`}>
+            <h2 className="text-sm font-semibold text-slate-800">Medicamento e Dispensação</h2>
+
+            <div>
+              <label htmlFor="busca-medicamento" className="block text-xs font-medium text-slate-600">
+                Digitar Medicamento, Substância ou Lote (FEFO) *
               </label>
+              <div className="relative mt-1">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  id="busca-medicamento"
+                  type="text"
+                  placeholder="Digite para buscar (ex: Ozempic, Rivotril, lote)..."
+                  value={buscaMedicamento}
+                  onFocus={() => setMostrarLista(true)}
+                  onBlur={() => setTimeout(() => setMostrarLista(false), 180)}
+                  onChange={(e) => {
+                    setBuscaMedicamento(e.target.value);
+                    setMostrarLista(true);
+                  }}
+                  className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-cyan-600 focus:outline-none"
+                />
+                {mostrarLista && (
+                  <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {lotesFiltrados.length === 0 ? (
+                      <li className="p-2.5 text-xs text-slate-500">Nenhum medicamento ou lote encontrado em estoque.</li>
+                    ) : (
+                      lotesFiltrados.map((item) => (
+                        <li
+                          key={item.id}
+                          onClick={() => selecionarLote(item)}
+                          className={`cursor-pointer p-2.5 text-xs hover:bg-cyan-50 ${
+                            item.id === form.loteId ? 'bg-cyan-50/70' : ''
+                          }`}
+                        >
+                          <span className="block font-semibold text-slate-800">{item.nomeComercial}</span>
+                          <span className="text-slate-500">
+                            {item.principioAtivo} • Lote {item.numeroLote} • Val: {item.validade} • Saldo: {item.saldo}
+                          </span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            {lote && (
+              <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-slate-800">{lote.nomeComercial}</span>
+                  <span className="rounded-full bg-cyan-50 px-2.5 py-0.5 font-semibold text-cyan-700">
+                    Lista {lote.lista}
+                  </span>
+                </div>
+                <p>
+                  Substância: {lote.principioAtivo} | Lote: {lote.numeroLote} | Validade: {lote.validade} | Saldo: {lote.saldo}
+                </p>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="text-xs font-medium text-slate-600">
                 Quantidade Dispensada
-                <input {...campo('quantidade')} type="number" min={1} max={lote?.saldo} required />
+                <input type="number" min={1} {...campo('quantidade')} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 Dias de Tratamento
-                <input {...campo('diasTratamento')} type="number" min={1} required />
+                <input type="number" min={1} {...campo('diasTratamento')} />
               </label>
             </div>
-          </fieldset>
+          </section>
 
-          <fieldset className={CARTAO}>
-            <h2 className="mb-3 text-sm font-bold text-slate-800">Dados da Receita</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="text-xs font-medium text-slate-600 sm:col-span-3">
+          <section className={`${CARTAO} space-y-4`}>
+            <h2 className="text-sm font-semibold text-slate-800">Dados da Receita</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <label className="text-xs font-medium text-slate-600 sm:col-span-2">
                 Tipo de Receita (definido pela lista do medicamento)
-                <input
-                  readOnly
-                  value={lote ? `${RECEITUARIO[lote.lista].rotulo} (lista ${lote.lista})` : ''}
-                  className={CAMPO}
-                />
+                <input type="text" readOnly value={lote ? RECEITUARIO[lote.lista].rotulo : ''} className={CAMPO} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 Número de Controle
-                <input {...campo('numeroNotificacao')} />
+                <input type="text" {...campo('numeroNotificacao')} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 Data de Emissão
-                <input {...campo('dataPrescricao')} type="date" max={dataHoje || undefined} required />
+                <input type="date" max={dataHoje || undefined} {...campo('dataPrescricao')} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 CID
-                <input {...campo('cid')} />
+                <input type="text" {...campo('cid')} />
               </label>
-              <label className="text-xs font-medium text-slate-600 sm:col-span-3">
+              <label className="text-xs font-medium text-slate-600">
                 Nome do Prescritor
-                <input {...campo('prescritorNome')} required />
+                <input type="text" {...campo('prescritorNome')} />
               </label>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="text-xs font-medium text-slate-600">
                 Conselho
                 <select {...campo('conselho')}>
@@ -498,49 +533,44 @@ useEffect(() => {
               </label>
               <label className="text-xs font-medium text-slate-600">
                 Número do Conselho
-                <input {...campo('numeroConselho')} required />
+                <input type="text" {...campo('numeroConselho')} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 UF
-                <input {...campo('ufConselho')} maxLength={2} required />
+                <input type="text" maxLength={2} {...campo('ufConselho')} />
               </label>
             </div>
-          </fieldset>
+          </section>
 
-          <fieldset className={CARTAO}>
-            <h2 className="mb-3 text-sm font-bold text-slate-800">Dados do Comprador</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
+          <section className={`${CARTAO} space-y-4`}>
+            <h2 className="text-sm font-semibold text-slate-800">Dados do Comprador</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <label className="text-xs font-medium text-slate-600">
                 Nome Completo
-                <input {...campo('compradorNome')} required />
+                <input type="text" {...campo('compradorNome')} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 RG / Órgão
-                <input {...campo('compradorDoc')} required />
+                <input type="text" {...campo('compradorDoc')} />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 CPF
-                <input
-                  {...campo('compradorCpf')}
-                  inputMode="numeric"
-                  maxLength={14}
-                  required={lote?.lista === 'C5'}
-                />
+                <input type="text" {...campo('compradorCpf')} />
               </label>
             </div>
-          </fieldset>
+          </section>
 
           {exigePaciente && (
-            <fieldset className={CARTAO}>
-              <h2 className="mb-3 text-sm font-bold text-slate-800">Dados do Paciente</h2>
-              <div className="grid gap-3 sm:grid-cols-3">
+            <section className={`${CARTAO} space-y-4`}>
+              <h2 className="text-sm font-semibold text-slate-800">Dados do Paciente</h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <label className="text-xs font-medium text-slate-600">
                   Nome do Paciente
-                  <input {...campo('pacienteNome')} required />
+                  <input type="text" {...campo('pacienteNome')} />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
                   Data de Nascimento
-                  <input {...campo('pacienteNascimento')} type="date" max={dataHoje || undefined} />
+                  <input type="date" {...campo('pacienteNascimento')} />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
                   Sexo
@@ -550,22 +580,21 @@ useEffect(() => {
                   </select>
                 </label>
               </div>
-            </fieldset>
+            </section>
           )}
 
           <div className="flex justify-end gap-3">
             <button
               type="button"
               onClick={limpar}
-              disabled={enviando}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50"
             >
               Limpar
             </button>
             <button
               type="submit"
-              disabled={enviando || lendoOcr}
-              className="rounded-lg bg-cyan-600 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+              disabled={enviando}
+              className="rounded-lg bg-cyan-600 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-cyan-700 disabled:opacity-50"
             >
               {enviando ? 'Validando...' : 'Validar e Registrar'}
             </button>

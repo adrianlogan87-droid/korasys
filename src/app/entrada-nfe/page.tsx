@@ -1,7 +1,8 @@
 // src/app/entrada-nfe/page.tsx
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Upload, FileCode2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 interface NfeParseResponse {
@@ -21,7 +22,10 @@ interface NfeParseResponse {
 }
 
 export default function EntradaNfePage() {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const [nfeData, setNfeData] = useState<NfeParseResponse | null>(null);
+  const [nomeArquivo, setNomeArquivo] = useState<string>('');
   const [dataRecebimento, setDataRecebimento] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -34,6 +38,7 @@ export default function EntradaNfePage() {
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setNomeArquivo(file.name);
     setErro(null);
     setMensagem(null);
 
@@ -82,6 +87,8 @@ export default function EntradaNfePage() {
 
       setMensagem(`Entrada confirmada! ${data.totalLotesImportados} lote(s) adicionados ao estoque.`);
       setNfeData(null);
+      setNomeArquivo('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch {
       setErro('Erro de comunicação com o servidor.');
     } finally {
@@ -103,14 +110,41 @@ export default function EntradaNfePage() {
           </div>
         )}
 
-        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-sm space-y-3">
-          <p className="text-sm font-semibold text-slate-700">
-            Selecione o arquivo XML da Nota Fiscal do Distribuidor / Laboratório
-          </p>
-          <p className="text-xs text-slate-500">
-            Extração automática de Registro MS, Lote e Data de Validade via tag &lt;rastro&gt;
-          </p>
-          <input type="file" accept=".xml" onChange={handleFileUpload} className="text-xs" />
+        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-sm space-y-4">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-slate-800">
+              Selecione o arquivo XML da Nota Fiscal do Distribuidor / Laboratório
+            </p>
+            <p className="text-xs text-slate-500">
+              Extração automática de Registro MS, Lote e Data de Validade via tag &lt;rastro&gt;
+            </p>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xml"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-cyan-700 transition cursor-pointer"
+            >
+              <Upload className="h-4 w-4" />
+              Escolher arquivo
+            </button>
+
+            <div className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs text-slate-600 min-w-[230px] justify-center">
+              <FileCode2 className="h-4 w-4 text-slate-400 shrink-0" />
+              <span className={nomeArquivo ? 'font-semibold text-slate-800' : 'text-slate-500'}>
+                {nomeArquivo || 'Nenhum arquivo escolhido'}
+              </span>
+            </div>
+          </div>
         </div>
 
         {nfeData && (

@@ -10,61 +10,86 @@ export async function GET(req: NextRequest) {
   const q = (searchParams.get('q') || '').trim();
   const digitos = q.replace(/\D/g, '');
 
-  const compradores = await prisma.comprador.findMany({
+  const receitas = await prisma.receita.findMany({
     where: {
-      AND: [
-        { receitas: { some: { farmaciaId: sessao.farmaciaId } } },
-        q
-          ? {
-              OR: [
-                { nome: { contains: q, mode: 'insensitive' } },
-                { numeroDocumento: { contains: q, mode: 'insensitive' } },
-                ...(digitos.length >= 2 ? [{ cpf: { contains: digitos } }] : []),
-              ],
-            }
-          : {},
-      ],
+      farmaciaId: sessao.farmaciaId,
+      ...(q
+        ? {
+            OR: [
+              { compradorNome: { contains: q, mode: 'insensitive' } },
+              { compradorNumDoc: { contains: q, mode: 'insensitive' } },
+              ...(digitos.length >= 2 ? [{ compradorCpf: { contains: digitos } }] : []),
+            ],
+          }
+        : {}),
     },
     include: {
-      receitas: {
-        where: { farmaciaId: sessao.farmaciaId },
-        orderBy: { dataPrescricao: 'desc' },
-        take: 10,
+      prescritor: { select: { nome: true, conselho: true, numero: true, uf: true } },
+      movimentacoes: {
+        take: 1,
         include: {
-          prescritor: { select: { nome: true, conselho: true, numero: true, uf: true } },
-          paciente: { select: { nome: true } },
-          movimentacoes: {
-            take: 1,
-            include: {
-              loteEstoque: {
-                include: { produto: { select: { nomeComercial: true, listaControlada: true } } },
-              },
-            },
+          loteEstoque: {
+            include: { produto: { select: { nomeComercial: true, listaControlada: true } } },
           },
         },
       },
     },
-    orderBy: { nome: 'asc' },
-    take: 100,
+    orderBy: { dataPrescricao: 'desc' },
+    take: 300,
   });
 
-  return NextResponse.json({
-    compradores: compradores.map((c) => ({
-      id: c.id,
-      nome: c.nome,
-      documento: c.numeroDocumento,
-      cpf: c.cpf || null,
-      total: c.receitas.length,
-      ultimaCompra: c.receitas[0]?.dataPrescricao.toISOString().split('T')[0] || null,
-      historico: c.receitas.map((r) => ({
+  const agrupados = new Map<
+    string,
+    {
+      id: string;
+      nome: string;
+      documento: string;
+      cpf: string | null;
+      total: number;
+      ultimaCompra: string | null;
+      historico: Array<{
+        id: string;
+        data: string;
+        notificacao: string;
+        medicamento: string;
+        lista: string;
+        prescritor: string;
+        paciente: string;
+      }>;
+    }
+  >();
+
+  for (const r of receitas) {
+    const chave = r.compradorCpf || `${r.compradorNome.toLowerCase()}-${r.compradorNumDoc}`;
+    const dataStr = r.dataPrescricao.toISOString().split('T')[0];
+
+    if (!agrupados.has(chave)) {
+      agrupados.set(chave, {
+        id: chave,
+        nome: r.compradorNome,
+        documento: r.compradorNumDoc,
+        cpf: r.compradorCpf || null,
+        total: 0,
+        ultimaCompra: dataStr,
+        historico: [],
+      });
+    }
+
+    const item = agrupados.get(chave)!;
+    item.total += 1;
+    if (item.historico.length < 10) {
+      item.historico.push({
         id: r.id,
-        data: r.dataPrescricao.toISOString().split('T')[0],
+        data: dataStr,
         notificacao: r.numeroNotificacao || 'S/N',
         medicamento: r.movimentacoes[0]?.loteEstoque.produto.nomeComercial || '-',
         lista: r.movimentacoes[0]?.loteEstoque.produto.listaControlada || '-',
-        prescritor: r.prescritor.conselho + ' ' + r.prescritor.numero + '/' + r.prescritor.uf,
-        paciente: r.paciente?.nome || c.nome,
-      })),
-    })),
-  });
+        prescritor: `${r.prescritor.conselho} ${r.prescritor.numero}/${r.prescritor.uf}`,
+        paciente: r.pacienteNome || r.compradorNome,
+      });
+    }
+  }
+
+  const lista = Array.from(agrupados.values()).sort((a, b) => a.nome.localeCompare(b.nome));
+  return NextResponse.json({ compradores: lista.slice(0, 100) });
 }

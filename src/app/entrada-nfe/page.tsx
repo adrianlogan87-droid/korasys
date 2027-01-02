@@ -2,7 +2,7 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Upload, FileCode2 } from 'lucide-react';
+import { Upload, FileCode2, Keyboard, Plus, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 interface NfeParseResponse {
@@ -21,11 +21,45 @@ interface NfeParseResponse {
   }>;
 }
 
+interface ProdutoCatalogo {
+  id: string;
+  nomeComercial: string;
+  principioAtivo: string;
+  apresentacao: string;
+  registroMs: string | null;
+  listaControlada: string;
+}
+
+interface ItemManual {
+  id: string;
+  produtoId: string;
+  numeroLote: string;
+  dataValidade: string;
+  quantidade: string;
+}
+
+const CAMPO =
+  'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm focus:border-cyan-600 focus:outline-none';
+const LABEL = 'block text-xs font-medium text-slate-600';
+
 export default function EntradaNfePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const [aba, setAba] = useState<'xml' | 'manual'>('xml');
+
+  // Estados XML
   const [nfeData, setNfeData] = useState<NfeParseResponse | null>(null);
   const [nomeArquivo, setNomeArquivo] = useState<string>('');
+
+  // Estados Manual
+  const [catalogo, setCatalogo] = useState<ProdutoCatalogo[]>([]);
+  const [chaveManual, setChaveManual] = useState('');
+  const [cnpjManual, setCnpjManual] = useState('');
+  const [itensManuais, setItensManuais] = useState<ItemManual[]>([
+    { id: '1', produtoId: '', numeroLote: '', dataValidade: '', quantidade: '1' },
+  ]);
+
+  // Estados Comuns
   const [dataRecebimento, setDataRecebimento] = useState('');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -33,6 +67,12 @@ export default function EntradaNfePage() {
 
   useEffect(() => {
     setDataRecebimento(new Date().toISOString().split('T')[0]);
+    fetch('/api/admin/produtos')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.produtos) setCatalogo(data.produtos);
+      })
+      .catch(() => {});
   }, []);
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -58,151 +98,414 @@ export default function EntradaNfePage() {
       }
       setNfeData(data);
     } catch {
-      setErro('Microserviço XML Python offline. Verifique se o servidor está rodando.');
+      setErro('Microserviço XML offline. Utilize a aba "Entrada Manual (Contingência)" ao lado.');
     }
   }
 
-  async function handleConfirmarEntrada() {
-    if (!nfeData || processando) return;
+  async function enviarParaConfirmacao(payload: {
+    chaveAcesso: string;
+    cnpjEmitente: string;
+    dataRecebimento: string;
+    itens: Array<{
+      descricao: string;
+      registro_ms: string | null;
+      lotes: Array<{ numero_lote: string; quantidade: string; data_validade: string }>;
+    }>;
+  }) {
     setErro(null);
+    setMensagem(null);
     setProcessando(true);
 
     try {
       const res = await fetch('/api/nfe/confirmar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chaveAcesso: nfeData.chave_acesso,
-          cnpjEmitente: nfeData.cnpj_emitente,
-          dataRecebimento,
-          itens: nfeData.itens_medicamentos,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (!res.ok || !data.sucesso) {
-        setErro(data.erro || 'Erro ao gravar entrada.');
-        return;
+        setErro(data.erro || 'Erro ao gravar entrada da NF-e.');
+        return false;
       }
 
-      setMensagem(`Entrada confirmada! ${data.totalLotesImportados} lote(s) adicionados ao estoque.`);
-      setNfeData(null);
-      setNomeArquivo('');
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      setMensagem('Entrada confirmada! ' + data.totalLotesImportados + ' lote(s) adicionados ao estoque.');
+      return true;
     } catch {
       setErro('Erro de comunicação com o servidor.');
+      return false;
     } finally {
       setProcessando(false);
     }
   }
 
+  async function handleConfirmarXml() {
+    if (!nfeData || processando) return;
+    const ok = await enviarParaConfirmacao({
+      chaveAcesso: nfeData.chave_acesso,
+      cnpjEmitente: nfeData.cnpj_emitente,
+      dataRecebimento,
+      itens: nfeData.itens_medicamentos,
+    });
+    if (ok) {
+      setNfeData(null);
+      setNomeArquivo('');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  }
+
+  function adicionarLinhaManual() {
+    setItensManuais((atual) => [
+      ...atual,
+      { id: String(Date.now()), produtoId: '', numeroLote: '', dataValidade: '', quantidade: '1' },
+    ]);
+  }
+
+  function removerLinhaManual(id: string) {
+    setItensManuais((atual) => (atual.length > 1 ? atual.filter((item) => item.id !== id) : atual));
+  }
+
+  function atualizarLinhaManual(id: string, campo: keyof ItemManual, valor: string) {
+    setItensManuais((atual) =>
+      atual.map((item) => (item.id === id ? { ...item, [campo]: valor } : item))
+    );
+  }
+
+  async function handleConfirmarManual(e: React.FormEvent) {
+    e.preventDefault();
+    if (processando) return;
+    setErro(null);
+
+    const chaveLimpa = chaveManual.replace(/\D/g, '');
+    const cnpjLimpo = cnpjManual.replace(/\D/g, '');
+
+    if (chaveLimpa.length !== 44) {
+      setErro('A Chave de Acesso da NF-e deve conter exatamente 44 dígitos.');
+      return;
+    }
+    if (cnpjLimpo.length !== 14) {
+      setErro('O CNPJ do Emitente / Distribuidora deve conter 14 dígitos.');
+      return;
+    }
+
+    const itensFormatados = [];
+    for (let i = 0; i < itensManuais.length; i++) {
+      const linha = itensManuais[i];
+      const prod = catalogo.find((p) => p.id === linha.produtoId);
+      if (!prod) {
+        setErro('Item ' + (i + 1) + ': selecione um medicamento do catálogo.');
+        return;
+      }
+      if (!prod.registroMs) {
+        setErro(
+          'Item ' +
+            (i + 1) +
+            ' (' +
+            prod.nomeComercial +
+            '): este produto não possui Registro MS cadastrado. Cadastre o Registro MS na aba "Cadastros & Equipe" antes de dar entrada.'
+        );
+        return;
+      }
+      if (!linha.numeroLote.trim() || !linha.dataValidade || Number(linha.quantidade) <= 0) {
+        setErro('Item ' + (i + 1) + ': preencha lote, data de validade e quantidade maior que zero.');
+        return;
+      }
+
+      itensFormatados.push({
+        descricao: prod.nomeComercial,
+        registro_ms: prod.registroMs,
+        lotes: [
+          {
+            numero_lote: linha.numeroLote.trim().toUpperCase(),
+            quantidade: String(Number(linha.quantidade)),
+            data_validade: linha.dataValidade,
+          },
+        ],
+      });
+    }
+
+    const ok = await enviarParaConfirmacao({
+      chaveAcesso: chaveLimpa,
+      cnpjEmitente: cnpjLimpo,
+      dataRecebimento,
+      itens: itensFormatados,
+    });
+
+    if (ok) {
+      setChaveManual('');
+      setCnpjManual('');
+      setItensManuais([
+        { id: String(Date.now()), produtoId: '', numeroLote: '', dataValidade: '', quantidade: '1' },
+      ]);
+    }
+  }
+
   return (
-    <AppShell titulo="Entrada Automática de NF-e" breadcrumb="Estoque > Importação XML <rastro>">
-      <div className="max-w-4xl space-y-6">
+    <AppShell titulo="Entrada de NF-e (XML & Manual)" breadcrumb="Estoque > Recebimento de Mercadorias">
+      <div className="max-w-5xl space-y-6">
+        {/* Seletor de Modo: Automático (XML) vs Contingência (Manual) */}
+        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-3">
+          <button
+            type="button"
+            onClick={() => {
+              setAba('xml');
+              setErro(null);
+              setMensagem(null);
+            }}
+            className={
+              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ' +
+              (aba === 'xml'
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50')
+            }
+          >
+            <FileCode2 className="h-4 w-4" />
+            Importação Automática (XML &lt;rastro&gt;)
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAba('manual');
+              setErro(null);
+              setMensagem(null);
+            }}
+            className={
+              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ' +
+              (aba === 'manual'
+                ? 'bg-cyan-600 text-white shadow-sm'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50')
+            }
+          >
+            <Keyboard className="h-4 w-4" />
+            Entrada Manual (Contingência)
+          </button>
+        </div>
+
         {erro && (
           <div className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-sm text-red-800">
             {erro}
           </div>
         )}
         {mensagem && (
-          <div className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-sm text-emerald-800">
+          <div className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
             {mensagem}
           </div>
         )}
 
-        <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-sm space-y-4">
-          <div className="space-y-1">
-            <p className="text-sm font-semibold text-slate-800">
-              Selecione o arquivo XML da Nota Fiscal do Distribuidor / Laboratório
-            </p>
-            <p className="text-xs text-slate-500">
-              Extração automática de Registro MS, Lote e Data de Validade via tag &lt;rastro&gt;
-            </p>
-          </div>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xml"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-cyan-700 transition cursor-pointer"
-            >
-              <Upload className="h-4 w-4" />
-              Escolher arquivo
-            </button>
-
-            <div className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs text-slate-600 min-w-[230px] justify-center">
-              <FileCode2 className="h-4 w-4 text-slate-400 shrink-0" />
-              <span className={nomeArquivo ? 'font-semibold text-slate-800' : 'text-slate-500'}>
-                {nomeArquivo || 'Nenhum arquivo escolhido'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {nfeData && (
-          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-            <div className="flex flex-wrap justify-between gap-2 border-b pb-3 text-sm">
-              <div>
-                <p className="font-bold">{nfeData.nome_emitente}</p>
+        {/* ABA 1: IMPORTAÇÃO VIA XML */}
+        {aba === 'xml' && (
+          <>
+            <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-8 text-center shadow-sm space-y-4">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-slate-800">
+                  Selecione o arquivo XML da Nota Fiscal do Distribuidor / Laboratório
+                </p>
                 <p className="text-xs text-slate-500">
-                  NF-e Nº {nfeData.numero_nota} • Chave: {nfeData.chave_acesso}
+                  Extração automática de Registro MS, Lote e Data de Validade via tag &lt;rastro&gt;
                 </p>
               </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xml"
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-cyan-700 transition cursor-pointer"
+              >
+                <Upload className="h-4 w-4" />
+                Escolher arquivo
+              </button>
+              <p className="text-xs">
+                <span className={nomeArquivo ? 'font-semibold text-slate-800' : 'text-slate-500'}>
+                  {nomeArquivo || 'Nenhum arquivo escolhido'}
+                </span>
+              </p>
+            </div>
+
+            {nfeData && (
+              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">{nfeData.nome_emitente}</p>
+                    <p className="text-xs text-slate-500">
+                      NF-e Nº {nfeData.numero_nota} • Chave: {nfeData.chave_acesso}
+                    </p>
+                  </div>
+                  <label className={LABEL}>
+                    Data Recebimento Físico
+                    <input
+                      type="date"
+                      value={dataRecebimento}
+                      onChange={(e) => setDataRecebimento(e.target.value)}
+                      className="mt-1 block rounded border border-slate-300 p-1.5 text-xs"
+                    />
+                  </label>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-slate-200 text-slate-500">
+                      <tr>
+                        <th className="p-2">Medicamento</th>
+                        <th className="p-2">Registro MS</th>
+                        <th className="p-2">Lote</th>
+                        <th className="p-2">Validade</th>
+                        <th className="p-2">Qtd</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {nfeData.itens_medicamentos.map((item, idx) =>
+                        item.lotes.map((lote, lIdx) => (
+                          <tr key={idx + '-' + lIdx} className="border-b border-slate-100">
+                            <td className="p-2">{item.descricao}</td>
+                            <td className="p-2">{item.registro_ms || 'N/A'}</td>
+                            <td className="p-2">{lote.numero_lote}</td>
+                            <td className="p-2">{lote.data_validade}</td>
+                            <td className="p-2">{lote.quantidade}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleConfirmarXml}
+                    disabled={processando}
+                    className="rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
+                  >
+                    {processando ? 'Gravando...' : 'Confirmar Entrada no Estoque →'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ABA 2: DIGITAÇÃO MANUAL (CONTINGÊNCIA) */}
+        {aba === 'manual' && (
+          <form onSubmit={handleConfirmarManual} className="space-y-6">
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
               <div>
-                <label className="block text-xs text-slate-500">Data Recebimento Físico</label>
-                <input
-                  type="date"
-                  value={dataRecebimento}
-                  onChange={(e) => setDataRecebimento(e.target.value)}
-                  className="rounded border border-slate-300 p-1.5 text-xs"
-                />
+                <h2 className="text-sm font-semibold text-slate-800">1. Dados Fiscais da NF-e (DANFE)</h2>
+                <p className="text-xs text-slate-500">
+                  Utilize este formulário quando o arquivo XML não estiver disponível. Os dados alimentam diretamente o SNGPC.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label className={LABEL}>
+                  Chave de Acesso NF-e (44 dígitos) *
+                  <input type="text" inputMode="numeric" value={chaveManual}
+                    onChange={(e) => setChaveManual(e.target.value)} className={CAMPO} />
+                </label>
+                <label className={LABEL}>
+                  CNPJ Fornecedor (14 dígitos) *
+                  <input type="text" value={cnpjManual}
+                    onChange={(e) => setCnpjManual(e.target.value)} className={CAMPO} />
+                </label>
+                <label className={LABEL}>
+                  Data Recebimento Físico *
+                  <input type="date" required value={dataRecebimento}
+                    onChange={(e) => setDataRecebimento(e.target.value)} className={CAMPO} />
+                </label>
               </div>
             </div>
 
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-100 text-slate-600">
-                <tr>
-                  <th className="p-2">Medicamento</th>
-                  <th className="p-2">Registro MS</th>
-                  <th className="p-2">Lote</th>
-                  <th className="p-2">Validade</th>
-                  <th className="p-2">Qtd</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {nfeData.itens_medicamentos.map((item, idx) =>
-                  item.lotes.map((lote, lIdx) => (
-                    <tr key={`${idx}-${lIdx}`}>
-                      <td className="p-2 font-medium">{item.descricao}</td>
-                      <td className="p-2 font-mono">{item.registro_ms || 'N/A'}</td>
-                      <td className="p-2 font-mono">{lote.numero_lote}</td>
-                      <td className="p-2">{lote.data_validade}</td>
-                      <td className="p-2 font-bold">{lote.quantidade}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-800">2. Medicamentos e Lotes Recebidos</h2>
+                  <p className="text-xs text-slate-500">
+                    Selecione o produto cadastrado no catálogo (com Registro MS) e informe lote, validade e quantidade.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={adicionarLinhaManual}
+                  className="inline-flex items-center gap-1 rounded-lg border border-cyan-200 px-3 py-1.5 text-xs font-semibold text-cyan-700 hover:bg-cyan-50"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Adicionar Lote
+                </button>
+              </div>
+
+              {itensManuais.map((item, idx) => {
+                const prodSelecionado = catalogo.find((p) => p.id === item.produtoId);
+                return (
+                  <div key={item.id} className="flex flex-wrap items-start gap-3 rounded-lg bg-slate-50 p-3">
+                    <div className="min-w-[14rem] flex-1">
+                      <label className={LABEL}>
+                        Medicamento / Substância (Item {idx + 1}) *
+                        <select value={item.produtoId}
+                          onChange={(e) => atualizarLinhaManual(item.id, 'produtoId', e.target.value)}
+                          className={CAMPO}>
+                          <option value="">Selecione...</option>
+                          {catalogo.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.nomeComercial} - {p.apresentacao}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      {prodSelecionado && (
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          Princípio Ativo: {prodSelecionado.principioAtivo} | Reg. MS:{' '}
+                          {prodSelecionado.registroMs || 'N/A'}
+                        </p>
+                      )}
+                    </div>
+                    <label className={LABEL}>
+                      Nº do Lote *
+                      <input type="text" value={item.numeroLote}
+                        onChange={(e) => atualizarLinhaManual(item.id, 'numeroLote', e.target.value)}
+                        className={CAMPO} />
+                    </label>
+                    <label className={LABEL}>
+                      Data de Validade *
+                      <input type="date" value={item.dataValidade}
+                        onChange={(e) => atualizarLinhaManual(item.id, 'dataValidade', e.target.value)}
+                        className={CAMPO} />
+                    </label>
+                    <label className={LABEL + ' w-24'}>
+                      Qtd. *
+                      <input type="number" min={1} value={item.quantidade}
+                        onChange={(e) => atualizarLinhaManual(item.id, 'quantidade', e.target.value)}
+                        className={CAMPO} />
+                    </label>
+                    {itensManuais.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removerLinhaManual(item.id)}
+                        title="Remover item"
+                        className="mb-0.5 rounded-lg border border-red-200 bg-white p-2 text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
             <div className="flex justify-end">
               <button
-                type="button"
-                onClick={handleConfirmarEntrada}
+                type="submit"
                 disabled={processando}
-                className="rounded-lg bg-cyan-600 px-5 py-2 text-sm font-semibold text-white hover:bg-cyan-700 disabled:opacity-50"
+                className="rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-cyan-700 disabled:opacity-50"
               >
-                {processando ? 'Gravando...' : 'Confirmar Entrada no Estoque →'}
+                {processando ? 'Gravando Entrada...' : 'Gravar Entrada Manual no Estoque →'}
               </button>
             </div>
-          </div>
+          </form>
         )}
       </div>
     </AppShell>

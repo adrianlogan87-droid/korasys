@@ -260,7 +260,7 @@ export default function EntradaNfePage() {
             }
           >
             <FileCode2 className="h-4 w-4" />
-            Importação Automática (XML &lt;rastro&gt;)
+            Importação Automática (XML)
           </button>
 
           <button

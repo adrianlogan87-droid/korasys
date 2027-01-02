@@ -7,7 +7,6 @@ import { Search, UserCheck } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 type ListaControlada = 'A1' | 'A2' | 'A3' | 'B1' | 'B2' | 'C1' | 'C2' | 'C5' | 'AM' | 'GLP1';
-type SexoPaciente = 'F' | 'M';
 
 interface LoteOption {
   id: string;
@@ -27,14 +26,22 @@ interface CompradorSugestao {
   ultimoPaciente: {
     nome: string;
     dataNascimento: string | null;
-    sexo: SexoPaciente;
+    sexo: 'M' | 'F';
   } | null;
 }
 
 interface PacienteSugestao {
   nome: string;
   dataNascimento: string | null;
-  sexo: SexoPaciente;
+  sexo: 'M' | 'F';
+}
+
+interface PrescritorSugestao {
+  id: string;
+  nome: string;
+  conselho: string;
+  numero: string;
+  uf: string;
 }
 
 const MAPA_RECEITUARIO: Record<ListaControlada, string> = {
@@ -50,7 +57,7 @@ const MAPA_RECEITUARIO: Record<ListaControlada, string> = {
   GLP1: 'RECEITA_CONTROLE_ESPECIAL',
 };
 
-const LISTAS_COM_PACIENTE = new Set<ListaControlada>(['AM', 'GLP1', 'C2', 'C5']);
+const LISTAS_COM_PACIENTE: ListaControlada[] = ['AM', 'GLP1', 'C2', 'C5'];
 
 const CLASSE_CAMPO =
   'mt-1 w-full rounded-lg border border-slate-300 p-2 text-sm focus:border-cyan-600 focus:outline-none';
@@ -61,7 +68,7 @@ function hojeLocal() {
   const d = new Date();
   const mes = String(d.getMonth() + 1).padStart(2, '0');
   const dia = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mes}-${dia}`;
+  return d.getFullYear() + '-' + mes + '-' + dia;
 }
 
 export default function BalcaoDispensacaoPage() {
@@ -94,8 +101,10 @@ export default function BalcaoDispensacaoPage() {
   const [compradorCpf, setCompradorCpf] = useState('');
   const [pacienteNome, setPacienteNome] = useState('');
   const [pacienteNascimento, setPacienteNascimento] = useState('');
-  const [pacienteSexo, setPacienteSexo] = useState<SexoPaciente>('F');
+  const [pacienteSexo, setPacienteSexo] = useState<'F' | 'M'>('F');
 
+  const [sugestoesPrescritor, setSugestoesPrescritor] = useState<PrescritorSugestao[]>([]);
+  const [mostrarSugestoesPresc, setMostrarSugestoesPresc] = useState(false);
   const [sugestoesComprador, setSugestoesComprador] = useState<CompradorSugestao[]>([]);
   const [mostrarSugestoesComp, setMostrarSugestoesComp] = useState(false);
   const [sugestoesPaciente, setSugestoesPaciente] = useState<PacienteSugestao[]>([]);
@@ -118,7 +127,7 @@ export default function BalcaoDispensacaoPage() {
       const novosLotes: LoteOption[] = data.lotes || [];
       setLotes(novosLotes);
       setLoteSelecionadoId((atual) =>
-        novosLotes.some((l) => l.id === atual) ? atual : novosLotes[0]?.id ?? ''
+        novosLotes.some((l) => l.id === atual) ? atual : (novosLotes[0]?.id ?? ''),
       );
     } catch {
       setErros(['Não foi possível carregar o estoque.']);
@@ -128,14 +137,36 @@ export default function BalcaoDispensacaoPage() {
   }, [router]);
 
   useEffect(() => {
+    setDataPrescricao(hojeLocal());
     carregarLotes();
   }, [carregarLotes]);
 
+  // Busca automática de Prescritor pelo nome ou número do registro
+  useEffect(() => {
+    const numLimpo = numeroConselho.trim();
+    const nomeLimpo = nomePrescritor.trim();
+    const termo = numLimpo.length >= 2 ? numLimpo : nomeLimpo;
+
+    if (termo.length < 2) {
+      setSugestoesPrescritor([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetch('/api/pessoas/buscar?q=' + encodeURIComponent(termo))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.prescritores) setSugestoesPrescritor(data.prescritores);
+        })
+        .catch(() => {});
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [nomePrescritor, numeroConselho]);
+
   useEffect(() => {
     const termo = (
-      compradorCpf.replace(/\D/g, '').length >= 3
-        ? compradorCpf.replace(/\D/g, '')
-        : compradorNome
+      compradorCpf.replace(/\D/g, '').length >= 3 ? compradorCpf.replace(/\D/g, '') : compradorNome
     ).trim();
 
     if (termo.length < 3) {
@@ -175,7 +206,7 @@ export default function BalcaoDispensacaoPage() {
   }, [pacienteNome]);
 
   const loteAtual = lotes.find((l) => l.id === loteSelecionadoId);
-  const exigePaciente = loteAtual ? LISTAS_COM_PACIENTE.has(loteAtual.lista) : false;
+  const exigePaciente = loteAtual ? LISTAS_COM_PACIENTE.includes(loteAtual.lista) : false;
 
   const termoBusca = buscaProduto.trim().toLowerCase();
   const lotesFiltrados = termoBusca
@@ -183,7 +214,7 @@ export default function BalcaoDispensacaoPage() {
         (l) =>
           l.nomeComercial.toLowerCase().includes(termoBusca) ||
           l.principioAtivo.toLowerCase().includes(termoBusca) ||
-          l.numeroLote.toLowerCase().includes(termoBusca)
+          l.numeroLote.toLowerCase().includes(termoBusca),
       )
     : lotes;
 
@@ -191,6 +222,16 @@ export default function BalcaoDispensacaoPage() {
     setLoteSelecionadoId(lote.id);
     setBuscaProduto('');
     setMostrarLista(false);
+  }
+
+  function aplicarPrescritor(presc: PrescritorSugestao) {
+    setNomePrescritor(presc.nome);
+    if (['CRM', 'CRO', 'CRMV', 'RMS'].includes(presc.conselho)) {
+      setConselho(presc.conselho);
+    }
+    setNumeroConselho(presc.numero);
+    setUfConselho(presc.uf);
+    setMostrarSugestoesPresc(false);
   }
 
   function aplicarComprador(comp: CompradorSugestao) {
@@ -217,6 +258,7 @@ export default function BalcaoDispensacaoPage() {
   const limparFormulario = useCallback(() => {
     setBuscaProduto('');
     setMostrarLista(false);
+    setSugestoesPrescritor([]);
     setSugestoesComprador([]);
     setSugestoesPaciente([]);
     setQuantidade(1);
@@ -244,9 +286,7 @@ export default function BalcaoDispensacaoPage() {
     setEnviando(true);
 
     try {
-      const tipoReceituario = isDigitalSncr
-        ? 'RECEITA_DIGITAL_SNCR'
-        : MAPA_RECEITUARIO[loteAtual.lista];
+      const tipoReceituario = isDigitalSncr ? 'RECEITA_DIGITAL_SNCR' : MAPA_RECEITUARIO[loteAtual.lista];
 
       const res = await fetch('/api/dispensacao', {
         method: 'POST',
@@ -288,26 +328,19 @@ export default function BalcaoDispensacaoPage() {
           ],
         }),
       });
-
       if (res.status === 401) {
         router.push('/login');
         return;
       }
-
       const data = await res.json();
-
       if (!res.ok || !data.sucesso) {
         setErros(data.erros || ['Falha na validação sanitária.']);
         setAlertas(data.alertas || []);
         return;
       }
-
+      const idCurto = typeof data.receitaId === 'string' ? data.receitaId.slice(0, 8) : '...';
       setAlertas(data.alertas || []);
-      const idCurto = typeof data.receitaId === 'string' ? data.receitaId.slice(0, 8) : 'OK';
-      setSucesso(
-        'Dispensação registrada! ID Receita: ' + idCurto + '... | Saldo atualizado no banco.'
-
-      );
+      setSucesso('Dispensação registrada! ID Receita: ' + idCurto + '... | Saldo atualizado no banco.');
       limparFormulario();
       await carregarLotes();
     } catch {
@@ -340,7 +373,6 @@ export default function BalcaoDispensacaoPage() {
     carregarLotes,
     router,
   ]);
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
@@ -356,18 +388,15 @@ export default function BalcaoDispensacaoPage() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleDispensar]);
-
   return (
     <AppShell titulo="Balcão — Dispensação Rápida" breadcrumb="Balcão > Atendimento Ágil">
       <div className="max-w-5xl space-y-6">
         <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs text-slate-500 shadow-sm">
           <span>
             Atalhos de produtividade:{' '}
-            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">F2</kbd>{' '}
-            Buscar Produto •{' '}
-            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">
-              Ctrl + Enter
-            </kbd>{' '}
+            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">F2</kbd> Buscar
+            Produto •{' '}
+            <kbd className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-slate-700">Ctrl + Enter</kbd>{' '}
             Validar e Gravar
           </span>
           <button
@@ -381,8 +410,8 @@ export default function BalcaoDispensacaoPage() {
 
         {erros.length > 0 && (
           <div className="rounded-xl border-l-4 border-red-600 bg-red-50 p-4 text-red-900 shadow-sm">
-            <h2 className="text-sm font-bold uppercase text-red-700">Bloqueio Sanitário</h2>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+            <h2 className="font-bold text-sm uppercase text-red-700">Bloqueio Sanitário</h2>
+            <ul className="mt-1 list-disc pl-5 text-sm space-y-1">
               {erros.map((err, i) => (
                 <li key={i}>{err}</li>
               ))}
@@ -392,8 +421,8 @@ export default function BalcaoDispensacaoPage() {
 
         {alertas.length > 0 && (
           <div className="rounded-xl border-l-4 border-amber-500 bg-amber-50 p-4 text-amber-900 shadow-sm">
-            <h2 className="text-sm font-bold uppercase text-amber-800">Alerta Preventivo VISA</h2>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+            <h2 className="font-bold text-sm uppercase text-amber-800">Alerta Preventivo VISA</h2>
+            <ul className="mt-1 list-disc pl-5 text-sm">
               {alertas.map((al, i) => (
                 <li key={i}>{al}</li>
               ))}
@@ -402,35 +431,31 @@ export default function BalcaoDispensacaoPage() {
         )}
 
         {sucesso && (
-          <div className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-sm font-medium text-emerald-900 shadow-sm">
+          <div className="rounded-xl border-l-4 border-emerald-600 bg-emerald-50 p-4 text-emerald-900 text-sm font-medium">
             {sucesso}
           </div>
         )}
 
         {carregando ? (
-          <div className={CLASSE_SECAO}>
-            <p className="text-sm text-slate-500">Carregando estoque FEFO...</p>
-          </div>
+          <p className="text-sm text-slate-500">Carregando estoque FEFO...</p>
         ) : (
           <div className="space-y-6">
             <section className={CLASSE_SECAO}>
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-800">
-                  1. Medicamento &amp; Lote (FEFO)
-                </h2>
+                <h2 className="text-sm font-semibold text-slate-800">1. Medicamento &amp; Lote (FEFO)</h2>
                 {loteAtual && (
-                  <span className="rounded-full bg-cyan-50 px-2.5 py-0.5 text-xs font-medium text-cyan-800">
+                  <span className="rounded bg-cyan-50 px-2 py-0.5 text-xs font-bold text-cyan-800 ring-1 ring-cyan-200">
                     Lista {loteAtual.lista}
                   </span>
                 )}
               </div>
 
-              <div className="relative">
+              <div>
                 <label htmlFor="busca-produto" className={CLASSE_LABEL}>
                   Digitar Medicamento, Substância ou Lote (F2)
                 </label>
                 <div className="relative mt-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
                   <input
                     id="busca-produto"
                     ref={buscaInputRef}
@@ -445,362 +470,320 @@ export default function BalcaoDispensacaoPage() {
                     }}
                     className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-cyan-600 focus:outline-none"
                   />
-                </div>
 
-                {mostrarLista && (
-                  <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-                    {lotesFiltrados.length === 0 ? (
-                      <p className="p-3 text-xs text-slate-500">
-                        • Nenhum medicamento ou lote encontrado.
-                      </p>
-                    ) : (
-                      <ul className="divide-y divide-slate-100">
-                        {lotesFiltrados.map((l) => (
+                  {mostrarLista && (
+                    <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                      {lotesFiltrados.length === 0 ? (
+                        <li className="p-2.5 text-xs text-slate-500">
+                          Nenhum medicamento ou lote encontrado.
+                        </li>
+                      ) : (
+                        lotesFiltrados.map((l) => (
                           <li
                             key={l.id}
-                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => selecionarLote(l)}
-                            className={'cursor-pointer p-2.5 text-xs hover:bg-cyan-50' + 
-                              (l.id === loteSelecionadoId ? 'bg-cyan-50/70' : ''
-                            )}
+                            className={
+                              'cursor-pointer p-2.5 text-xs hover:bg-cyan-50 ' +
+                              (l.id === loteSelecionadoId ? 'bg-cyan-50/70' : '')
+                            }
                           >
-                            <div className="font-semibold text-slate-900">{l.nomeComercial}</div>
-                            <div className="text-slate-600">
-                              {l.principioAtivo} • Lote {l.numeroLote} • Val: {l.validade} •
-                              Saldo: {l.saldo}
-                            </div>
+                            <span className="block font-semibold text-slate-800">{l.nomeComercial}</span>
+                            <span className="text-slate-500">
+                              {l.principioAtivo} • Lote {l.numeroLote} • Val: {l.validade} • Saldo: {l.saldo}
+                            </span>
                           </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                )}
+                        ))
+                      )}
+                    </ul>
+                  )}
+                </div>
               </div>
 
               {loteAtual && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-                  <p className="font-semibold text-slate-900">{loteAtual.nomeComercial}</p>
-                  <p className="mt-1">
-                    Substância: {loteAtual.principioAtivo} | Lote: {loteAtual.numeroLote} | Val:{' '}
-                    {loteAtual.validade} | Saldo: {loteAtual.saldo}
+                <div className="rounded-lg bg-slate-50 p-3 text-xs text-slate-600">
+                  <p className="text-sm font-semibold text-slate-800">{loteAtual.nomeComercial}</p>
+                  <p>
+                    Substância: {loteAtual.principioAtivo} | Lote:{' '}
+                    <span className="font-mono">{loteAtual.numeroLote}</span> | Val: {loteAtual.validade} |
+                    Saldo: <span className="font-semibold">{loteAtual.saldo}</span>
                   </p>
                 </div>
               )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="quantidade" className={CLASSE_LABEL}>
-                    Qtd. Caixas/Unidades
-                  </label>
+                <label className={CLASSE_LABEL}>
+                  Qtd. Caixas/Unidades
                   <input
-                    id="quantidade"
                     type="number"
                     min={1}
                     value={quantidade}
-                    onChange={(e) => setQuantidade(Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) => setQuantidade(Number(e.target.value))}
                     className={CLASSE_CAMPO}
                   />
-                </div>
-                <div>
-                  <label htmlFor="dias-tratamento" className={CLASSE_LABEL}>
-                    Dias Tratamento
-                  </label>
+                </label>
+                <label className={CLASSE_LABEL}>
+                  Dias Tratamento
                   <input
-                    id="dias-tratamento"
                     type="number"
                     min={1}
                     value={diasTratamento}
-                    onChange={(e) => setDiasTratamento(Math.max(1, Number(e.target.value) || 1))}
+                    onChange={(e) => setDiasTratamento(Number(e.target.value))}
                     className={CLASSE_CAMPO}
                   />
-                </div>
+                </label>
               </div>
             </section>
 
             <section className={CLASSE_SECAO}>
               <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-800">
-                  2. Receituário &amp; Prescritor
-                </h2>
-                <label className="flex items-center gap-2 text-xs text-slate-600">
-                  <input
-                    type="checkbox"
-                    checked={isDigitalSncr}
-                    onChange={(e) => setIsDigitalSncr(e.target.checked)}
-                    className="rounded border-slate-300 text-cyan-600 focus:ring-cyan-600"
-                  />
-                  Receita Digital SNCR
-                </label>
+                <h2 className="text-sm font-semibold text-slate-800">2. Receituário &amp; Prescritor</h2>
+                {sugestoesPrescritor.length > 0 && (
+                  <span className="text-xs text-cyan-700">
+                    {sugestoesPrescritor.length} prescritor(es) encontrado(s)
+                  </span>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="data-prescricao" className={CLASSE_LABEL}>
-                    Data Prescrição
-                  </label>
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={isDigitalSncr}
+                  onChange={(e) => setIsDigitalSncr(e.target.checked)}
+                />
+                Receita digital (SNCR)
+              </label>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className={CLASSE_LABEL}>
+                  Data Prescrição
                   <input
-                    id="data-prescricao"
                     type="date"
                     value={dataPrescricao}
                     onChange={(e) => setDataPrescricao(e.target.value)}
                     className={CLASSE_CAMPO}
                   />
-                </div>
-                <div>
-                  <label htmlFor="numero-receita" className={CLASSE_LABEL}>
-                    {isDigitalSncr ? 'Chave Verificação SNCR' : 'Nº Notificação (Talonário)'}
-                  </label>
+                </label>
+                <label className={CLASSE_LABEL}>
+                  {isDigitalSncr ? 'Chave Verificação SNCR' : 'Nº Notificação (Talonário)'}
                   <input
-                    id="numero-receita"
                     type="text"
                     value={isDigitalSncr ? codigoSncr : numeroNotificacao}
                     onChange={(e) =>
-                      isDigitalSncr
-                        ? setCodigoSncr(e.target.value)
-                        : setNumeroNotificacao(e.target.value)
+                      isDigitalSncr ? setCodigoSncr(e.target.value) : setNumeroNotificacao(e.target.value)
                     }
                     className={CLASSE_CAMPO}
                   />
-                </div>
-                <div>
-                  <label htmlFor="cid" className={CLASSE_LABEL}>
-                    CID (Lista C5)
-                  </label>
-                  <input
-                    id="cid"
-                    type="text"
-                    value={cid}
-                    onChange={(e) => setCid(e.target.value)}
-                    className={CLASSE_CAMPO}
-                  />
-                </div>
+                </label>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-                <div>
-                  <label htmlFor="conselho" className={CLASSE_LABEL}>
+              <div className="relative space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <label className={CLASSE_LABEL}>
                     Conselho
+                    <select
+                      value={conselho}
+                      onChange={(e) => setConselho(e.target.value)}
+                      className={CLASSE_CAMPO}
+                    >
+                      <option value="CRM">CRM</option>
+                      <option value="CRO">CRO</option>
+                      <option value="CRMV">CRMV</option>
+                      <option value="RMS">RMS</option>
+                    </select>
                   </label>
-                  <select
-                    id="conselho"
-                    value={conselho}
-                    onChange={(e) => setConselho(e.target.value)}
-                    className={CLASSE_CAMPO}
-                  >
-                    <option value="CRM">CRM</option>
-                    <option value="CRO">CRO</option>
-                    <option value="CRMV">CRMV</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="numero-conselho" className={CLASSE_LABEL}>
-                    Número
+                  <label className={CLASSE_LABEL}>
+                    Número (digite p/ buscar)
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      value={numeroConselho}
+                      onChange={(e) => setNumeroConselho(e.target.value)}
+                      onFocus={() => setMostrarSugestoesPresc(true)}
+                      onBlur={() => setTimeout(() => setMostrarSugestoesPresc(false), 180)}
+                      className={CLASSE_CAMPO}
+                    />
                   </label>
-                  <input
-                    id="numero-conselho"
-                    type="text"
-                    value={numeroConselho}
-                    onChange={(e) => setNumeroConselho(e.target.value)}
-                    className={CLASSE_CAMPO}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="uf-conselho" className={CLASSE_LABEL}>
+                  <label className={CLASSE_LABEL}>
                     UF
+                    <input
+                      type="text"
+                      maxLength={2}
+                      value={ufConselho}
+                      onChange={(e) => setUfConselho(e.target.value.toUpperCase())}
+                      className={CLASSE_CAMPO}
+                    />
                   </label>
-                  <input
-                    id="uf-conselho"
-                    type="text"
-                    maxLength={2}
-                    value={ufConselho}
-                    onChange={(e) => setUfConselho(e.target.value.toUpperCase())}
-                    className={CLASSE_CAMPO}
-                  />
                 </div>
-                <div>
-                  <label htmlFor="nome-prescritor" className={CLASSE_LABEL}>
-                    Nome do Prescritor *
-                  </label>
+                <label className={CLASSE_LABEL}>
+                  Nome do Prescritor * (digite p/ buscar)
                   <input
-                    id="nome-prescritor"
                     type="text"
+                    autoComplete="off"
                     value={nomePrescritor}
                     onChange={(e) => setNomePrescritor(e.target.value)}
+                    onFocus={() => setMostrarSugestoesPresc(true)}
+                    onBlur={() => setTimeout(() => setMostrarSugestoesPresc(false), 180)}
                     className={CLASSE_CAMPO}
                   />
-                </div>
+                </label>
+                {mostrarSugestoesPresc && sugestoesPrescritor.length > 0 && (
+                  <ul className="absolute z-10 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {sugestoesPrescritor.map((presc) => (
+                      <li
+                        key={presc.id}
+                        onClick={() => aplicarPrescritor(presc)}
+                        className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
+                      >
+                        <span className="font-semibold text-slate-800">{presc.nome}</span>
+                        <span className="text-slate-500">
+                          {presc.conselho} {presc.numero}/{presc.uf}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
+              <label className={CLASSE_LABEL}>
+                CID (Lista C5)
+                <input
+                  type="text"
+                  value={cid}
+                  onChange={(e) => setCid(e.target.value)}
+                  className={CLASSE_CAMPO}
+                />
+              </label>
             </section>
 
             <section className={CLASSE_SECAO}>
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-slate-800">3. Comprador &amp; Paciente</h2>
                 {sugestoesComprador.length > 0 && (
-                  <span className="text-xs font-medium text-cyan-700">
+                  <span className="text-xs text-cyan-700">
                     {sugestoesComprador.length} comprador(es) encontrado(s) no histórico
                   </span>
                 )}
               </div>
-
-              <div className="relative grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <div>
-                  <label htmlFor="comprador-nome" className={CLASSE_LABEL}>
+              <div className="relative">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <label className={CLASSE_LABEL}>
                     Nome Comprador * (digite p/ buscar)
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      value={compradorNome}
+                      onChange={(e) => setCompradorNome(e.target.value)}
+                      onFocus={() => setMostrarSugestoesComp(true)}
+                      onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
+                      className={CLASSE_CAMPO}
+                    />
                   </label>
-                  <input
-                    id="comprador-nome"
-                    type="text"
-                    value={compradorNome}
-                    onFocus={() => setMostrarSugestoesComp(true)}
-                    onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
-                    onChange={(e) => {
-                      setCompradorNome(e.target.value);
-                      setMostrarSugestoesComp(true);
-                    }}
-                    className={CLASSE_CAMPO}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="comprador-doc" className={CLASSE_LABEL}>
+                  <label className={CLASSE_LABEL}>
                     RG / CNH Comprador *
+                    <input
+                      type="text"
+                      value={compradorDoc}
+                      onChange={(e) => setCompradorDoc(e.target.value)}
+                      className={CLASSE_CAMPO}
+                    />
                   </label>
-                  <input
-                    id="comprador-doc"
-                    type="text"
-                    value={compradorDoc}
-                    onChange={(e) => setCompradorDoc(e.target.value)}
-                    className={CLASSE_CAMPO}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="comprador-cpf" className={CLASSE_LABEL}>
+                  <label className={CLASSE_LABEL}>
                     CPF (digite p/ buscar • Obrigatório C5)
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      value={compradorCpf}
+                      onChange={(e) => setCompradorCpf(e.target.value)}
+                      onFocus={() => setMostrarSugestoesComp(true)}
+                      onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
+                      className={CLASSE_CAMPO}
+                    />
                   </label>
-                  <input
-                    id="comprador-cpf"
-                    type="text"
-                    value={compradorCpf}
-                    onFocus={() => setMostrarSugestoesComp(true)}
-                    onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
-                    onChange={(e) => {
-                      setCompradorCpf(e.target.value);
-                      setMostrarSugestoesComp(true);
-                    }}
-                    className={CLASSE_CAMPO}
-                  />
                 </div>
-
                 {mostrarSugestoesComp && sugestoesComprador.length > 0 && (
-                  <div className="absolute left-0 top-full z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-                    <ul className="divide-y divide-slate-100">
-                      {sugestoesComprador.map((comp) => (
-                        <li
-                          key={comp.id}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => aplicarComprador(comp)}
-                          className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
-                        >
-                          <div>
-                            <div className="font-semibold text-slate-900">{comp.nome}</div>
-                            <div className="text-slate-500">
-                              Doc: {comp.numeroDocumento}
-                              {comp.cpf ? ' • CPF: ' + comp.cpf : ''}
-                            </div>
-                          </div>
-                          {comp.ultimoPaciente && (
-                            <span className="text-[11px] text-cyan-700">
-                              Pac: {comp.ultimoPaciente.nome}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  <ul className="absolute z-10 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {sugestoesComprador.map((comp) => (
+                      <li
+                        key={comp.id}
+                        onClick={() => aplicarComprador(comp)}
+                        className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
+                      >
+                        <span className="font-semibold text-slate-800">{comp.nome}</span>
+                        <span className="text-slate-500">
+                          {comp.numeroDocumento}
+                          {comp.cpf ? ' • CPF ' + comp.cpf : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 )}
               </div>
 
               {exigePaciente && (
-                <div className="space-y-3 border-t border-slate-100 pt-4">
+                <div className="space-y-4 border-t border-slate-200 pt-4">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                      Dados do Paciente
-                    </h3>
+                    <h3 className="text-sm font-semibold text-slate-800">Dados do Paciente</h3>
                     {compradorNome.trim().length > 0 && (
                       <button
                         type="button"
                         onClick={() => setPacienteNome(compradorNome)}
-                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:bg-cyan-50 hover:text-cyan-800"
+                        className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-cyan-50 hover:text-cyan-800 transition"
                       >
-                        <UserCheck className="h-3.5 w-3.5" />
-                        O mesmo do comprador
+                        <UserCheck className="h-3.5 w-3.5" />O mesmo do comprador
                       </button>
                     )}
                   </div>
-
-                  <div className="relative grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <div>
-                      <label htmlFor="paciente-nome" className={CLASSE_LABEL}>
+                  <div className="relative">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                      <label className={CLASSE_LABEL}>
                         Nome Paciente * (digite p/ buscar)
+                        <input
+                          type="text"
+                          autoComplete="off"
+                          value={pacienteNome}
+                          onChange={(e) => setPacienteNome(e.target.value)}
+                          onFocus={() => setMostrarSugestoesPac(true)}
+                          onBlur={() => setTimeout(() => setMostrarSugestoesPac(false), 180)}
+                          className={CLASSE_CAMPO}
+                        />
                       </label>
-                      <input
-                        id="paciente-nome"
-                        type="text"
-                        value={pacienteNome}
-                        onFocus={() => setMostrarSugestoesPac(true)}
-                        onBlur={() => setTimeout(() => setMostrarSugestoesPac(false), 180)}
-                        onChange={(e) => {
-                          setPacienteNome(e.target.value);
-                          setMostrarSugestoesPac(true);
-                        }}
-                        className={CLASSE_CAMPO}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="paciente-nascimento" className={CLASSE_LABEL}>
+                      <label className={CLASSE_LABEL}>
                         Data de Nascimento (RDC 471)
+                        <input
+                          type="date"
+                          value={pacienteNascimento}
+                          onChange={(e) => setPacienteNascimento(e.target.value)}
+                          className={CLASSE_CAMPO}
+                        />
                       </label>
-                      <input
-                        id="paciente-nascimento"
-                        type="date"
-                        value={pacienteNascimento}
-                        onChange={(e) => setPacienteNascimento(e.target.value)}
-                        className={CLASSE_CAMPO}
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="paciente-sexo" className={CLASSE_LABEL}>
+                      <label className={CLASSE_LABEL}>
                         Sexo
+                        <select
+                          value={pacienteSexo}
+                          onChange={(e) => setPacienteSexo(e.target.value as 'F' | 'M')}
+                          className={CLASSE_CAMPO}
+                        >
+                          <option value="F">Feminino</option>
+                          <option value="M">Masculino</option>
+                        </select>
                       </label>
-                      <select
-                        id="paciente-sexo"
-                        value={pacienteSexo}
-                        onChange={(e) => setPacienteSexo(e.target.value as SexoPaciente)}
-                        className={CLASSE_CAMPO}
-                      >
-                        <option value="F">Feminino (F)</option>
-                        <option value="M">Masculino (M)</option>
-                      </select>
                     </div>
-
                     {mostrarSugestoesPac && sugestoesPaciente.length > 0 && (
-                      <div className="absolute left-0 top-full z-20 mt-1 max-h-52 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-                        <ul className="divide-y divide-slate-100">
-                          {sugestoesPaciente.map((pac, idx) => (
-                            <li
-                              key={pac.nome + '-' + idx}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => aplicarPaciente(pac)}
-                              className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
-                            >
-                              <span className="font-semibold text-slate-900">{pac.nome}</span>
-                              <span className="text-slate-500">
-                                {pac.sexo}
-                                {pac.dataNascimento ? ' • ' + pac.dataNascimento : ''}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                      <ul className="absolute z-10 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                        {sugestoesPaciente.map((pac, idx) => (
+                          <li
+                            key={pac.nome + '-' + idx}
+                            onClick={() => aplicarPaciente(pac)}
+                            className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
+                          >
+                            <span className="font-semibold text-slate-800">{pac.nome}</span>
+                            <span className="text-slate-500">
+                              {pac.dataNascimento
+                                ? pac.dataNascimento.slice(0, 10).split('-').reverse().join('/')
+                                : ''}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
                 </div>

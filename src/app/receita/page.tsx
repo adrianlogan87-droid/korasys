@@ -3,7 +3,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Upload, Sparkles, CheckCircle2, AlertTriangle, RotateCcw, Search } from 'lucide-react';
+import { Upload, Sparkles, CheckCircle2, AlertTriangle, RotateCcw, Search, UserCheck } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 type ListaControlada = 'A1' | 'A2' | 'A3' | 'B1' | 'B2' | 'C1' | 'C2' | 'C5' | 'AM' | 'GLP1';
@@ -34,6 +34,32 @@ interface ResultadoOcr {
   confianca: 'ALTA' | 'MEDIA' | 'BAIXA';
 }
 
+interface CompradorSugestao {
+  id: string;
+  nome: string;
+  numeroDocumento: string;
+  cpf: string | null;
+  ultimoPaciente: {
+    nome: string;
+    dataNascimento: string | null;
+    sexo: 'M' | 'F';
+  } | null;
+}
+
+interface PacienteSugestao {
+  nome: string;
+  dataNascimento: string | null;
+  sexo: 'M' | 'F';
+}
+
+interface PrescritorSugestao {
+  id: string;
+  nome: string;
+  conselho: string;
+  numero: string;
+  uf: string;
+}
+
 const RECEITUARIO: Record<ListaControlada, { codigo: string; rotulo: string }> = {
   A1: { codigo: 'NOTIFICACAO_A', rotulo: 'Notificação de Receita A' },
   A2: { codigo: 'NOTIFICACAO_A', rotulo: 'Notificação de Receita A' },
@@ -57,7 +83,7 @@ function hojeLocal() {
   const d = new Date();
   const mes = String(d.getMonth() + 1).padStart(2, '0');
   const dia = String(d.getDate()).padStart(2, '0');
-  return `${d.getFullYear()}-${mes}-${dia}`;
+  return d.getFullYear() + '-' + mes + '-' + dia;
 }
 
 function formularioVazio() {
@@ -95,9 +121,17 @@ export default function RegistroReceitaPage() {
   const [alertas, setAlertas] = useState<string[]>([]);
   const [sucesso, setSucesso] = useState<string | null>(null);
 
-  // Busca por digitação
+  // Busca de medicamento
   const [buscaMedicamento, setBuscaMedicamento] = useState('');
-  const [mostrarLista, setMostrarLista] = useState(false);
+  const [mostrarListaMed, setMostrarListaMed] = useState(false);
+
+  // Sugestões de Prescritor, Comprador e Paciente
+  const [sugestoesPrescritor, setSugestoesPrescritor] = useState<PrescritorSugestao[]>([]);
+  const [mostrarSugestoesPresc, setMostrarSugestoesPresc] = useState(false);
+  const [sugestoesComprador, setSugestoesComprador] = useState<CompradorSugestao[]>([]);
+  const [mostrarSugestoesComp, setMostrarSugestoesComp] = useState(false);
+  const [sugestoesPaciente, setSugestoesPaciente] = useState<PacienteSugestao[]>([]);
+  const [mostrarSugestoesPac, setMostrarSugestoesPac] = useState(false);
 
   // Estados do OCR
   const [imagemPreview, setImagemPreview] = useState<string | null>(null);
@@ -127,23 +161,133 @@ export default function RegistroReceitaPage() {
     carregarLotes();
   }, [carregarLotes]);
 
+  // Busca automática de Prescritor pelo nome ou número de registro
+  useEffect(() => {
+    const numLimpo = form.numeroConselho.trim();
+    const nomeLimpo = form.prescritorNome.trim();
+    const termo = numLimpo.length >= 2 ? numLimpo : nomeLimpo;
+
+    if (termo.length < 2) {
+      setSugestoesPrescritor([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetch('/api/pessoas/buscar?q=' + encodeURIComponent(termo))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.prescritores) setSugestoesPrescritor(data.prescritores);
+        })
+        .catch(() => {});
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [form.prescritorNome, form.numeroConselho]);
+
+  // Busca automática de Comprador pelo nome ou CPF
+  useEffect(() => {
+    const termo = (
+      form.compradorCpf.replace(/\D/g, '').length >= 3
+        ? form.compradorCpf.replace(/\D/g, '')
+        : form.compradorNome
+    ).trim();
+
+    if (termo.length < 3) {
+      setSugestoesComprador([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetch('/api/pessoas/buscar?q=' + encodeURIComponent(termo))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.compradores) setSugestoesComprador(data.compradores);
+        })
+        .catch(() => {});
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [form.compradorNome, form.compradorCpf]);
+
+  // Busca automática de Paciente pelo nome
+  useEffect(() => {
+    const termo = form.pacienteNome.trim();
+    if (termo.length < 3) {
+      setSugestoesPaciente([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fetch('/api/pessoas/buscar?q=' + encodeURIComponent(termo))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.pacientes) setSugestoesPaciente(data.pacientes);
+        })
+        .catch(() => {});
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [form.pacienteNome]);
+
   const lote = lotes.find((l) => l.id === form.loteId);
   const exigePaciente = lote ? LISTAS_COM_PACIENTE.includes(lote.lista) : false;
 
-  const termoBusca = buscaMedicamento.trim().toLowerCase();
-  const lotesFiltrados = termoBusca
+  const termoBuscaMed = buscaMedicamento.trim().toLowerCase();
+  const lotesFiltrados = termoBuscaMed
     ? lotes.filter(
         (l) =>
-          l.nomeComercial.toLowerCase().includes(termoBusca) ||
-          l.principioAtivo.toLowerCase().includes(termoBusca) ||
-          l.numeroLote.toLowerCase().includes(termoBusca)
+          l.nomeComercial.toLowerCase().includes(termoBuscaMed) ||
+          l.principioAtivo.toLowerCase().includes(termoBuscaMed) ||
+          l.numeroLote.toLowerCase().includes(termoBuscaMed),
       )
     : lotes;
 
   function selecionarLote(item: LoteOption) {
     setForm((atual) => ({ ...atual, loteId: item.id }));
     setBuscaMedicamento('');
-    setMostrarLista(false);
+    setMostrarListaMed(false);
+  }
+
+  function aplicarPrescritor(presc: PrescritorSugestao) {
+    setForm((atual) => ({
+      ...atual,
+      prescritorNome: presc.nome,
+      conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(presc.conselho) ? presc.conselho : atual.conselho,
+      numeroConselho: presc.numero,
+      ufConselho: presc.uf,
+    }));
+    setMostrarSugestoesPresc(false);
+  }
+
+  function aplicarComprador(comp: CompradorSugestao) {
+    setForm((atual) => ({
+      ...atual,
+      compradorNome: comp.nome,
+      compradorDoc: comp.numeroDocumento,
+      compradorCpf: comp.cpf || atual.compradorCpf,
+      pacienteNome: comp.ultimoPaciente?.nome || atual.pacienteNome,
+      pacienteNascimento: comp.ultimoPaciente?.dataNascimento || atual.pacienteNascimento,
+      pacienteSexo: comp.ultimoPaciente?.sexo || atual.pacienteSexo,
+    }));
+    setMostrarSugestoesComp(false);
+  }
+
+  function aplicarPaciente(pac: PacienteSugestao) {
+    setForm((atual) => ({
+      ...atual,
+      pacienteNome: pac.nome,
+      pacienteNascimento: pac.dataNascimento || atual.pacienteNascimento,
+      pacienteSexo: pac.sexo,
+    }));
+    setMostrarSugestoesPac(false);
+  }
+
+  function copiarCompradorParaPaciente() {
+    if (!form.compradorNome.trim()) return;
+    setForm((atual) => ({
+      ...atual,
+      pacienteNome: atual.compradorNome,
+    }));
   }
 
   function campo(nome: keyof Formulario) {
@@ -162,7 +306,10 @@ export default function RegistroReceitaPage() {
     const hoje = hojeLocal();
     setForm({ ...formularioVazio(), dataPrescricao: hoje });
     setBuscaMedicamento('');
-    setMostrarLista(false);
+    setMostrarListaMed(false);
+    setSugestoesPrescritor([]);
+    setSugestoesComprador([]);
+    setSugestoesPaciente([]);
     setErros([]);
     setAlertas([]);
     setSucesso(null);
@@ -171,64 +318,51 @@ export default function RegistroReceitaPage() {
     setErroOcr(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   }
-
   async function processarImagemReceita(arquivo: File) {
     setErroOcr(null);
     setResultadoOcr(null);
     setImagemPreview(URL.createObjectURL(arquivo));
     setLendoOcr(true);
-
     try {
       const formData = new FormData();
       formData.append('imagem', arquivo);
-
       const res = await fetch('/api/receita/ocr', {
         method: 'POST',
         body: formData,
       });
       const data = await res.json();
-
       if (!res.ok || !data.sucesso) {
         setErroOcr(data.erro || 'Não foi possível extrair os dados da imagem.');
         return;
       }
-
       const ocr: ResultadoOcr = data.dados;
       setResultadoOcr(ocr);
-
       const termoMed = (ocr.medicamentoDetectado || '').trim().toUpperCase();
       const loteEncontrado = termoMed
         ? lotes.find(
             (l) =>
               l.nomeComercial.toUpperCase().includes(termoMed) ||
-              l.principioAtivo.toUpperCase().includes(termoMed)
+              l.principioAtivo.toUpperCase().includes(termoMed),
           )
         : undefined;
-
       if (!loteEncontrado && ocr.medicamentoDetectado) {
         setBuscaMedicamento(ocr.medicamentoDetectado);
       } else {
         setBuscaMedicamento('');
       }
-
       setForm((atual) => ({
         ...atual,
         loteId: loteEncontrado ? loteEncontrado.id : atual.loteId,
         quantidade: ocr.quantidadeSugerida > 0 ? String(ocr.quantidadeSugerida) : atual.quantidade,
         diasTratamento:
-          ocr.diasTratamentoSugerido > 0
-            ? String(ocr.diasTratamentoSugerido)
-            : atual.diasTratamento,
+          ocr.diasTratamentoSugerido > 0 ? String(ocr.diasTratamentoSugerido) : atual.diasTratamento,
         numeroNotificacao: ocr.numeroNotificacao || atual.numeroNotificacao,
-        dataPrescricao:
-          /^\d{4}-\d{2}-\d{2}$/.test(ocr.dataPrescricao)
-            ? ocr.dataPrescricao
-            : atual.dataPrescricao,
+        dataPrescricao: /^\d{4}-\d{2}-\d{2}$/.test(ocr.dataPrescricao)
+          ? ocr.dataPrescricao
+          : atual.dataPrescricao,
         cid: ocr.cid || atual.cid,
         prescritorNome: ocr.prescritorNome || atual.prescritorNome,
-        conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(ocr.conselho)
-          ? ocr.conselho
-          : atual.conselho,
+        conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(ocr.conselho) ? ocr.conselho : atual.conselho,
         numeroConselho: ocr.numeroConselho || atual.numeroConselho,
         ufConselho: ocr.ufConselho?.length === 2 ? ocr.ufConselho.toUpperCase() : atual.ufConselho,
         pacienteNome: ocr.pacienteNome || atual.pacienteNome,
@@ -241,7 +375,6 @@ export default function RegistroReceitaPage() {
       setLendoOcr(false);
     }
   }
-
   async function registrar(e: React.FormEvent) {
     e.preventDefault();
     if (!lote) {
@@ -253,7 +386,6 @@ export default function RegistroReceitaPage() {
     setAlertas([]);
     setSucesso(null);
     setEnviando(true);
-
     try {
       const res = await fetch('/api/dispensacao', {
         method: 'POST',
@@ -294,20 +426,19 @@ export default function RegistroReceitaPage() {
           ],
         }),
       });
-
       if (res.status === 401) {
         router.push('/login');
         return;
       }
-
       const data = await res.json();
       setAlertas(data.alertas || []);
       if (!res.ok || !data.sucesso) {
         setErros(data.erros || ['Falha na validação sanitária.']);
         return;
       }
+      const idCurto = typeof data.receitaId === 'string' ? data.receitaId.slice(0, 8) : '...';
       limpar();
-      setSucesso(`Dispensação registrada! ID Receita: ${data.receitaId.slice(0, 8)}...`);
+      setSucesso('Dispensação registrada! ID Receita: ' + idCurto + '...');
       await carregarLotes();
     } catch {
       setErros(['Erro de conexão com o servidor.']);
@@ -315,11 +446,10 @@ export default function RegistroReceitaPage() {
       setEnviando(false);
     }
   }
-
   return (
     <AppShell titulo="Registro de Receita" breadcrumb="Receita > Novo Registro">
       <div className="grid max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-3">
-        <aside className={`${CARTAO} space-y-4`}>
+        <aside className={CARTAO + ' space-y-4'}>
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
               <Sparkles className="h-4 w-4 text-cyan-600" />
@@ -363,7 +493,11 @@ export default function RegistroReceitaPage() {
             </button>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={imagemPreview} alt="Pré-visualização da receita" className="w-full rounded-lg border border-slate-200" />
+            <img
+              src={imagemPreview}
+              alt="Pré-visualização da receita"
+              className="w-full rounded-lg border border-slate-200"
+            />
           )}
 
           {lendoOcr && (
@@ -379,9 +513,12 @@ export default function RegistroReceitaPage() {
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-slate-800">Resumo da Extração</span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    resultadoOcr.confianca === 'ALTA' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
-                  }`}
+                  className={
+                    'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ' +
+                    (resultadoOcr.confianca === 'ALTA'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800')
+                  }
                 >
                   {resultadoOcr.confianca === 'ALTA' ? (
                     <CheckCircle2 className="h-3 w-3" />
@@ -424,7 +561,7 @@ export default function RegistroReceitaPage() {
             </ul>
           )}
 
-          <section className={`${CARTAO} space-y-4`}>
+          <section className={CARTAO + ' space-y-4'}>
             <h2 className="text-sm font-semibold text-slate-800">Medicamento e Dispensação</h2>
 
             <div>
@@ -438,30 +575,34 @@ export default function RegistroReceitaPage() {
                   type="text"
                   placeholder="Digite para buscar (ex: Ozempic, Rivotril, lote)..."
                   value={buscaMedicamento}
-                  onFocus={() => setMostrarLista(true)}
-                  onBlur={() => setTimeout(() => setMostrarLista(false), 180)}
+                  onFocus={() => setMostrarListaMed(true)}
+                  onBlur={() => setTimeout(() => setMostrarListaMed(false), 180)}
                   onChange={(e) => {
                     setBuscaMedicamento(e.target.value);
-                    setMostrarLista(true);
+                    setMostrarListaMed(true);
                   }}
                   className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-cyan-600 focus:outline-none"
                 />
-                {mostrarLista && (
+                {mostrarListaMed && (
                   <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                     {lotesFiltrados.length === 0 ? (
-                      <li className="p-2.5 text-xs text-slate-500">Nenhum medicamento ou lote encontrado em estoque.</li>
+                      <li className="p-2.5 text-xs text-slate-500">
+                        Nenhum medicamento ou lote encontrado em estoque.
+                      </li>
                     ) : (
                       lotesFiltrados.map((item) => (
                         <li
                           key={item.id}
                           onClick={() => selecionarLote(item)}
-                          className={`cursor-pointer p-2.5 text-xs hover:bg-cyan-50 ${
-                            item.id === form.loteId ? 'bg-cyan-50/70' : ''
-                          }`}
+                          className={
+                            'cursor-pointer p-2.5 text-xs hover:bg-cyan-50 ' +
+                            (item.id === form.loteId ? 'bg-cyan-50/70' : '')
+                          }
                         >
                           <span className="block font-semibold text-slate-800">{item.nomeComercial}</span>
                           <span className="text-slate-500">
-                            {item.principioAtivo} • Lote {item.numeroLote} • Val: {item.validade} • Saldo: {item.saldo}
+                            {item.principioAtivo} • Lote {item.numeroLote} • Val: {item.validade} • Saldo:{' '}
+                            {item.saldo}
                           </span>
                         </li>
                       ))
@@ -480,7 +621,8 @@ export default function RegistroReceitaPage() {
                   </span>
                 </div>
                 <p>
-                  Substância: {lote.principioAtivo} | Lote: {lote.numeroLote} | Validade: {lote.validade} | Saldo: {lote.saldo}
+                  Substância: {lote.principioAtivo} | Lote: {lote.numeroLote} | Validade: {lote.validade} |
+                  Saldo: {lote.saldo}
                 </p>
               </div>
             )}
@@ -497,12 +639,24 @@ export default function RegistroReceitaPage() {
             </div>
           </section>
 
-          <section className={`${CARTAO} space-y-4`}>
-            <h2 className="text-sm font-semibold text-slate-800">Dados da Receita</h2>
+          <section className={CARTAO + ' space-y-4'}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-800">Dados da Receita e Prescritor</h2>
+              {sugestoesPrescritor.length > 0 && (
+                <span className="text-xs text-cyan-700">
+                  {sugestoesPrescritor.length} prescritor(es) encontrado(s)
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="text-xs font-medium text-slate-600 sm:col-span-2">
                 Tipo de Receita (definido pela lista do medicamento)
-                <input type="text" readOnly value={lote ? RECEITUARIO[lote.lista].rotulo : ''} className={CAMPO} />
+                <input
+                  type="text"
+                  readOnly
+                  value={lote ? RECEITUARIO[lote.lista].rotulo : ''}
+                  className={CAMPO}
+                />
               </label>
               <label className="text-xs font-medium text-slate-600">
                 Número de Controle
@@ -516,69 +670,178 @@ export default function RegistroReceitaPage() {
                 CID
                 <input type="text" {...campo('cid')} />
               </label>
-              <label className="text-xs font-medium text-slate-600">
-                Nome do Prescritor
-                <input type="text" {...campo('prescritorNome')} />
-              </label>
             </div>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <label className="text-xs font-medium text-slate-600">
-                Conselho
-                <select {...campo('conselho')}>
-                  <option value="CRM">CRM</option>
-                  <option value="CRO">CRO</option>
-                  <option value="CRMV">CRMV</option>
-                  <option value="RMS">RMS</option>
-                </select>
+            <div className="relative space-y-4">
+              <label className="block text-xs font-medium text-slate-600">
+                Nome do Prescritor (digite p/ buscar)
+                <input
+                  type="text"
+                  autoComplete="off"
+                  {...campo('prescritorNome')}
+                  onFocus={() => setMostrarSugestoesPresc(true)}
+                  onBlur={() => setTimeout(() => setMostrarSugestoesPresc(false), 180)}
+                />
               </label>
-              <label className="text-xs font-medium text-slate-600">
-                Número do Conselho
-                <input type="text" {...campo('numeroConselho')} />
-              </label>
-              <label className="text-xs font-medium text-slate-600">
-                UF
-                <input type="text" maxLength={2} {...campo('ufConselho')} />
-              </label>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label className="text-xs font-medium text-slate-600">
+                  Conselho
+                  <select {...campo('conselho')}>
+                    <option value="CRM">CRM</option>
+                    <option value="CRO">CRO</option>
+                    <option value="CRMV">CRMV</option>
+                    <option value="RMS">RMS</option>
+                  </select>
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  Número do Conselho (digite p/ buscar)
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    {...campo('numeroConselho')}
+                    onFocus={() => setMostrarSugestoesPresc(true)}
+                    onBlur={() => setTimeout(() => setMostrarSugestoesPresc(false), 180)}
+                  />
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  UF
+                  <input type="text" maxLength={2} {...campo('ufConselho')} />
+                </label>
+              </div>
+              {mostrarSugestoesPresc && sugestoesPrescritor.length > 0 && (
+                <ul className="absolute z-10 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                  {sugestoesPrescritor.map((presc) => (
+                    <li
+                      key={presc.id}
+                      onClick={() => aplicarPrescritor(presc)}
+                      className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
+                    >
+                      <span className="font-semibold text-slate-800">{presc.nome}</span>
+                      <span className="text-slate-500">
+                        {presc.conselho} {presc.numero}/{presc.uf}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </section>
 
-          <section className={`${CARTAO} space-y-4`}>
-            <h2 className="text-sm font-semibold text-slate-800">Dados do Comprador</h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <label className="text-xs font-medium text-slate-600">
-                Nome Completo
-                <input type="text" {...campo('compradorNome')} />
-              </label>
-              <label className="text-xs font-medium text-slate-600">
-                RG / Órgão
-                <input type="text" {...campo('compradorDoc')} />
-              </label>
-              <label className="text-xs font-medium text-slate-600">
-                CPF
-                <input type="text" {...campo('compradorCpf')} />
-              </label>
+          <section className={CARTAO + ' space-y-4'}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-800">Dados do Comprador</h2>
+              {sugestoesComprador.length > 0 && (
+                <span className="text-xs text-cyan-700">
+                  {sugestoesComprador.length} cadastro(s) encontrado(s)
+                </span>
+              )}
+            </div>
+
+            <div className="relative">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label className="text-xs font-medium text-slate-600">
+                  Nome Completo (digite p/ buscar)
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    {...campo('compradorNome')}
+                    onFocus={() => setMostrarSugestoesComp(true)}
+                    onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
+                  />
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  RG / Órgão
+                  <input type="text" {...campo('compradorDoc')} />
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  CPF (digite p/ buscar)
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    {...campo('compradorCpf')}
+                    onFocus={() => setMostrarSugestoesComp(true)}
+                    onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
+                  />
+                </label>
+              </div>
+
+              {mostrarSugestoesComp && sugestoesComprador.length > 0 && (
+                <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                  {sugestoesComprador.map((comp) => (
+                    <li
+                      key={comp.id}
+                      onClick={() => aplicarComprador(comp)}
+                      className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
+                    >
+                      <span className="font-semibold text-slate-800">{comp.nome}</span>
+                      <span className="text-slate-500">
+                        {comp.numeroDocumento}
+                        {comp.cpf ? ' • CPF ' + comp.cpf : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </section>
 
           {exigePaciente && (
-            <section className={`${CARTAO} space-y-4`}>
-              <h2 className="text-sm font-semibold text-slate-800">Dados do Paciente</h2>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <label className="text-xs font-medium text-slate-600">
-                  Nome do Paciente
-                  <input type="text" {...campo('pacienteNome')} />
-                </label>
-                <label className="text-xs font-medium text-slate-600">
-                  Data de Nascimento
-                  <input type="date" {...campo('pacienteNascimento')} />
-                </label>
-                <label className="text-xs font-medium text-slate-600">
-                  Sexo
-                  <select {...campo('pacienteSexo')}>
-                    <option value="F">Feminino</option>
-                    <option value="M">Masculino</option>
-                  </select>
-                </label>
+            <section className={CARTAO + ' space-y-4'}>
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-slate-800">Dados do Paciente</h2>
+                {form.compradorNome.trim().length > 0 && (
+                  <button
+                    type="button"
+                    onClick={copiarCompradorParaPaciente}
+                    className="flex items-center gap-1 text-xs font-medium text-cyan-700 hover:underline"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" />O mesmo do comprador
+                  </button>
+                )}
+              </div>
+
+              <div className="relative">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <label className="text-xs font-medium text-slate-600">
+                    Nome do Paciente (digite p/ buscar)
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      {...campo('pacienteNome')}
+                      onFocus={() => setMostrarSugestoesPac(true)}
+                      onBlur={() => setTimeout(() => setMostrarSugestoesPac(false), 180)}
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600">
+                    Data de Nascimento
+                    <input type="date" {...campo('pacienteNascimento')} />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600">
+                    Sexo
+                    <select {...campo('pacienteSexo')}>
+                      <option value="F">Feminino</option>
+                      <option value="M">Masculino</option>
+                    </select>
+                  </label>
+                </div>
+
+                {mostrarSugestoesPac && sugestoesPaciente.length > 0 && (
+                  <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                    {sugestoesPaciente.map((pac, idx) => (
+                      <li
+                        key={pac.nome + '-' + idx}
+                        onClick={() => aplicarPaciente(pac)}
+                        className="flex cursor-pointer items-center justify-between p-2.5 text-xs hover:bg-cyan-50"
+                      >
+                        <span className="font-semibold text-slate-800">{pac.nome}</span>
+                        <span className="text-slate-500">
+                          {pac.dataNascimento
+                            ? pac.dataNascimento.slice(0, 10).split('-').reverse().join('/')
+                            : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             </section>
           )}

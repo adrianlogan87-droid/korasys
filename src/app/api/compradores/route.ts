@@ -15,15 +15,19 @@ export async function GET(req: NextRequest) {
       farmaciaId: sessao.farmaciaId,
       ...(q
         ? {
-            OR: [
-              { compradorNome: { contains: q, mode: 'insensitive' } },
-              { compradorNumDoc: { contains: q, mode: 'insensitive' } },
-              ...(digitos.length >= 2 ? [{ compradorCpf: { contains: digitos } }] : []),
-            ],
+            comprador: {
+              OR: [
+                { nome: { contains: q, mode: 'insensitive' } },
+                { numeroDocumento: { contains: q, mode: 'insensitive' } },
+                ...(digitos.length >= 2 ? [{ cpf: { contains: digitos } }] : []),
+              ],
+            },
           }
         : {}),
     },
     include: {
+      comprador: true,
+      paciente: true,
       prescritor: { select: { nome: true, conselho: true, numero: true, uf: true } },
       movimentacoes: {
         take: 1,
@@ -60,15 +64,16 @@ export async function GET(req: NextRequest) {
   >();
 
   for (const r of receitas) {
-    const chave = r.compradorCpf || `${r.compradorNome.toLowerCase()}-${r.compradorNumDoc}`;
+    const comp = r.comprador;
+    const chave = comp.cpf || `${comp.nome.toLowerCase()}-${comp.numeroDocumento}`;
     const dataStr = r.dataPrescricao.toISOString().split('T')[0];
 
     if (!agrupados.has(chave)) {
       agrupados.set(chave, {
-        id: chave,
-        nome: r.compradorNome,
-        documento: r.compradorNumDoc,
-        cpf: r.compradorCpf || null,
+        id: comp.id,
+        nome: comp.nome,
+        documento: comp.numeroDocumento,
+        cpf: comp.cpf || null,
         total: 0,
         ultimaCompra: dataStr,
         historico: [],
@@ -85,7 +90,7 @@ export async function GET(req: NextRequest) {
         medicamento: r.movimentacoes[0]?.loteEstoque.produto.nomeComercial || '-',
         lista: r.movimentacoes[0]?.loteEstoque.produto.listaControlada || '-',
         prescritor: `${r.prescritor.conselho} ${r.prescritor.numero}/${r.prescritor.uf}`,
-        paciente: r.pacienteNome || r.compradorNome,
+        paciente: r.paciente?.nome || comp.nome,
       });
     }
   }

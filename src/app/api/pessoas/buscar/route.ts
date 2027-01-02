@@ -76,6 +76,11 @@ export async function GET(req: NextRequest) {
       nome: string;
       numeroDocumento: string;
       cpf: string | null;
+      telefone: string | null;
+      cep: string | null;
+      endereco: string | null;
+      cidade: string | null;
+      uf: string | null;
       ultimoPaciente: {
         nome: string;
         dataNascimento: string | null;
@@ -94,6 +99,11 @@ export async function GET(req: NextRequest) {
         nome: r.comprador.nome,
         numeroDocumento: r.comprador.numeroDocumento,
         cpf: r.comprador.cpf,
+        telefone: r.comprador.telefone,
+        cep: r.comprador.cep,
+        endereco: r.comprador.endereco,
+        cidade: r.comprador.cidade,
+        uf: r.comprador.uf,
         ultimoPaciente: r.paciente
           ? {
               nome: r.paciente.nome,

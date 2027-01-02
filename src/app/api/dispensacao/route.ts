@@ -23,6 +23,11 @@ const NOME_CAMPO_AMIGAVEL: Record<string, string> = {
   'receita.comprador.nome': 'Comprador',
   'receita.comprador.numeroDocumento': 'RG/Órgão',
   'receita.comprador.cpf': 'CPF',
+  'receita.compradorCep': 'CEP',
+  'receita.compradorEndereco': 'Endereço / Logradouro',
+  'receita.compradorCidade': 'Cidade',
+  'receita.compradorUf': 'Estado (UF)',
+  'receita.compradorTelefone': 'Telefone',
   'receita.paciente.nome': 'Nome do Paciente',
   'receita.paciente.dataNascimento': 'Data de Nascimento do Paciente',
   'receita.paciente.sexo': 'Sexo do Paciente',
@@ -57,7 +62,26 @@ const dispensacaoSchema = z.object({
     compradorTipoDoc: z.string().default('RG'),
     compradorOrgaoEmissor: z.string().optional(),
     compradorUfDoc: z.string().length(2).optional(),
-    compradorEndereco: z.string().optional(),
+    compradorEndereco: z.string().trim().optional(),
+    compradorCep: z
+      .string()
+      .trim()
+      .refine((v) => !v || v.replace(/\D/g, '').length === 8, 'preencha o CEP com 8 dígitos')
+      .optional(),
+    compradorCidade: z.string().trim().optional(),
+    compradorUf: z
+      .string()
+      .trim()
+      .refine((v) => !v || v.length === 2, 'preencha o Estado com 2 letras')
+      .optional(),
+    compradorTelefone: z
+      .string()
+      .trim()
+      .refine(
+        (v) => !v || [10, 11].includes(v.replace(/\D/g, '').length),
+        'preencha com DDD + 8 dígitos (fixo) ou 9 dígitos (celular)'
+      )
+      .optional(),
     comprador: z.object({
       nome: z
         .string()

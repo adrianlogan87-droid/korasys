@@ -3,7 +3,16 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Upload, Sparkles, CheckCircle2, AlertTriangle, RotateCcw, Search, UserCheck } from 'lucide-react';
+import {
+  Upload,
+  Sparkles,
+  CheckCircle2,
+  AlertTriangle,
+  RotateCcw,
+  Search,
+  UserCheck,
+  PhoneOff,
+} from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 
 type ListaControlada = 'A1' | 'A2' | 'A3' | 'B1' | 'B2' | 'C1' | 'C2' | 'C5' | 'AM' | 'GLP1';
@@ -39,6 +48,11 @@ interface CompradorSugestao {
   nome: string;
   numeroDocumento: string;
   cpf: string | null;
+  telefone: string | null;
+  cep: string | null;
+  endereco: string | null;
+  cidade: string | null;
+  uf: string | null;
   ultimoPaciente: {
     nome: string;
     dataNascimento: string | null;
@@ -86,6 +100,20 @@ function hojeLocal() {
   return d.getFullYear() + '-' + mes + '-' + dia;
 }
 
+function formatarTelefone(valor: string) {
+  const d = valor.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  if (d.length <= 10) return '(' + d.slice(0, 2) + ') ' + d.slice(2, 6) + '-' + d.slice(6);
+  return '(' + d.slice(0, 2) + ') ' + d.slice(2, 7) + '-' + d.slice(7);
+}
+
+function formatarCep(valor: string) {
+  const d = valor.replace(/\D/g, '').slice(0, 8);
+  if (d.length <= 5) return d;
+  return d.slice(0, 5) + '-' + d.slice(5);
+}
+
 function formularioVazio() {
   return {
     loteId: '',
@@ -101,6 +129,11 @@ function formularioVazio() {
     compradorNome: '',
     compradorDoc: '',
     compradorCpf: '',
+    compradorCep: '',
+    compradorEndereco: '',
+    compradorCidade: '',
+    compradorUf: 'SP',
+    compradorTelefone: '',
     pacienteNome: '',
     pacienteNascimento: '',
     pacienteSexo: 'F',
@@ -120,12 +153,11 @@ export default function RegistroReceitaPage() {
   const [erros, setErros] = useState<string[]>([]);
   const [alertas, setAlertas] = useState<string[]>([]);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [avisoSemTelefone, setAvisoSemTelefone] = useState(false);
 
-  // Busca de medicamento
   const [buscaMedicamento, setBuscaMedicamento] = useState('');
   const [mostrarListaMed, setMostrarListaMed] = useState(false);
 
-  // Sugestões de Prescritor, Comprador e Paciente
   const [sugestoesPrescritor, setSugestoesPrescritor] = useState<PrescritorSugestao[]>([]);
   const [mostrarSugestoesPresc, setMostrarSugestoesPresc] = useState(false);
   const [sugestoesComprador, setSugestoesComprador] = useState<CompradorSugestao[]>([]);
@@ -133,7 +165,6 @@ export default function RegistroReceitaPage() {
   const [sugestoesPaciente, setSugestoesPaciente] = useState<PacienteSugestao[]>([]);
   const [mostrarSugestoesPac, setMostrarSugestoesPac] = useState(false);
 
-  // Estados do OCR
   const [imagemPreview, setImagemPreview] = useState<string | null>(null);
   const [lendoOcr, setLendoOcr] = useState(false);
   const [resultadoOcr, setResultadoOcr] = useState<ResultadoOcr | null>(null);
@@ -161,7 +192,26 @@ export default function RegistroReceitaPage() {
     carregarLotes();
   }, [carregarLotes]);
 
-  // Busca automática de Prescritor pelo nome ou número de registro
+  // Consulta ViaCEP automática ao preencher 8 dígitos de CEP
+  useEffect(() => {
+    const cepDigitos = form.compradorCep.replace(/\D/g, '');
+    if (cepDigitos.length !== 8) return;
+
+    fetch('https://viacep.com.br/ws/' + cepDigitos + '/json/')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((dados) => {
+        if (dados && !dados.erro) {
+          setForm((atual) => ({
+            ...atual,
+            compradorEndereco: dados.logradouro || atual.compradorEndereco,
+            compradorCidade: dados.localidade || atual.compradorCidade,
+            compradorUf: dados.uf || atual.compradorUf,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, [form.compradorCep]);
+
   useEffect(() => {
     const numLimpo = form.numeroConselho.trim();
     const nomeLimpo = form.prescritorNome.trim();
@@ -184,7 +234,6 @@ export default function RegistroReceitaPage() {
     return () => clearTimeout(timer);
   }, [form.prescritorNome, form.numeroConselho]);
 
-  // Busca automática de Comprador pelo nome ou CPF
   useEffect(() => {
     const termo = (
       form.compradorCpf.replace(/\D/g, '').length >= 3
@@ -209,7 +258,6 @@ export default function RegistroReceitaPage() {
     return () => clearTimeout(timer);
   }, [form.compradorNome, form.compradorCpf]);
 
-  // Busca automática de Paciente pelo nome
   useEffect(() => {
     const termo = form.pacienteNome.trim();
     if (termo.length < 3) {
@@ -252,7 +300,9 @@ export default function RegistroReceitaPage() {
     setForm((atual) => ({
       ...atual,
       prescritorNome: presc.nome,
-      conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(presc.conselho) ? presc.conselho : atual.conselho,
+      conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(presc.conselho)
+        ? presc.conselho
+        : atual.conselho,
       numeroConselho: presc.numero,
       ufConselho: presc.uf,
     }));
@@ -265,13 +315,18 @@ export default function RegistroReceitaPage() {
       compradorNome: comp.nome,
       compradorDoc: comp.numeroDocumento,
       compradorCpf: comp.cpf || atual.compradorCpf,
+      compradorTelefone: comp.telefone ? formatarTelefone(comp.telefone) : atual.compradorTelefone,
+      compradorCep: comp.cep ? formatarCep(comp.cep) : atual.compradorCep,
+      compradorEndereco: comp.endereco || atual.compradorEndereco,
+      compradorCidade: comp.cidade || atual.compradorCidade,
+      compradorUf: comp.uf || atual.compradorUf,
       pacienteNome: comp.ultimoPaciente?.nome || atual.pacienteNome,
       pacienteNascimento: comp.ultimoPaciente?.dataNascimento || atual.pacienteNascimento,
       pacienteSexo: comp.ultimoPaciente?.sexo || atual.pacienteSexo,
     }));
     setMostrarSugestoesComp(false);
+    setAvisoSemTelefone(false);
   }
-
   function aplicarPaciente(pac: PacienteSugestao) {
     setForm((atual) => ({
       ...atual,
@@ -281,7 +336,6 @@ export default function RegistroReceitaPage() {
     }));
     setMostrarSugestoesPac(false);
   }
-
   function copiarCompradorParaPaciente() {
     if (!form.compradorNome.trim()) return;
     setForm((atual) => ({
@@ -289,7 +343,6 @@ export default function RegistroReceitaPage() {
       pacienteNome: atual.compradorNome,
     }));
   }
-
   function campo(nome: keyof Formulario) {
     return {
       name: nome,
@@ -301,7 +354,6 @@ export default function RegistroReceitaPage() {
       },
     };
   }
-
   function limpar() {
     const hoje = hojeLocal();
     setForm({ ...formularioVazio(), dataPrescricao: hoje });
@@ -313,6 +365,7 @@ export default function RegistroReceitaPage() {
     setErros([]);
     setAlertas([]);
     setSucesso(null);
+    setAvisoSemTelefone(false);
     setImagemPreview(null);
     setResultadoOcr(null);
     setErroOcr(null);
@@ -355,19 +408,25 @@ export default function RegistroReceitaPage() {
         loteId: loteEncontrado ? loteEncontrado.id : atual.loteId,
         quantidade: ocr.quantidadeSugerida > 0 ? String(ocr.quantidadeSugerida) : atual.quantidade,
         diasTratamento:
-          ocr.diasTratamentoSugerido > 0 ? String(ocr.diasTratamentoSugerido) : atual.diasTratamento,
+          ocr.diasTratamentoSugerido > 0
+            ? String(ocr.diasTratamentoSugerido)
+            : atual.diasTratamento,
         numeroNotificacao: ocr.numeroNotificacao || atual.numeroNotificacao,
         dataPrescricao: /^\d{4}-\d{2}-\d{2}$/.test(ocr.dataPrescricao)
           ? ocr.dataPrescricao
           : atual.dataPrescricao,
         cid: ocr.cid || atual.cid,
         prescritorNome: ocr.prescritorNome || atual.prescritorNome,
-        conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(ocr.conselho) ? ocr.conselho : atual.conselho,
+        conselho: ['CRM', 'CRO', 'CRMV', 'RMS'].includes(ocr.conselho)
+          ? ocr.conselho
+          : atual.conselho,
         numeroConselho: ocr.numeroConselho || atual.numeroConselho,
         ufConselho: ocr.ufConselho?.length === 2 ? ocr.ufConselho.toUpperCase() : atual.ufConselho,
         pacienteNome: ocr.pacienteNome || atual.pacienteNome,
         pacienteSexo:
-          ocr.pacienteSexo === 'M' || ocr.pacienteSexo === 'F' ? ocr.pacienteSexo : atual.pacienteSexo,
+          ocr.pacienteSexo === 'M' || ocr.pacienteSexo === 'F'
+            ? ocr.pacienteSexo
+            : atual.pacienteSexo,
       }));
     } catch {
       setErroOcr('Erro de conexão ao analisar a receita.');
@@ -375,18 +434,16 @@ export default function RegistroReceitaPage() {
       setLendoOcr(false);
     }
   }
-  async function registrar(e: React.FormEvent) {
-    e.preventDefault();
-    if (!lote) {
-      setErros(['Selecione um medicamento / lote válido antes de registrar.']);
-      return;
-    }
-    if (enviando) return;
+  async function executarGravacao() {
+    if (!lote || enviando) return;
     setErros([]);
     setAlertas([]);
     setSucesso(null);
+    setAvisoSemTelefone(false);
     setEnviando(true);
     try {
+      const cepLimpo = form.compradorCep.replace(/\D/g, '');
+      const foneLimpo = form.compradorTelefone.replace(/\D/g, '');
       const res = await fetch('/api/dispensacao', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -404,6 +461,11 @@ export default function RegistroReceitaPage() {
               numero: form.numeroConselho,
               uf: form.ufConselho.toUpperCase(),
             },
+            compradorCep: cepLimpo || undefined,
+            compradorEndereco: form.compradorEndereco.trim() || undefined,
+            compradorCidade: form.compradorCidade.trim() || undefined,
+            compradorUf: form.compradorUf.trim().toUpperCase() || undefined,
+            compradorTelefone: foneLimpo || undefined,
             comprador: {
               nome: form.compradorNome,
               numeroDocumento: form.compradorDoc,
@@ -446,6 +508,19 @@ export default function RegistroReceitaPage() {
       setEnviando(false);
     }
   }
+  async function registrar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lote) {
+      setErros(['Selecione um medicamento / lote válido antes de registrar.']);
+      return;
+    }
+    const foneLimpo = form.compradorTelefone.replace(/\D/g, '');
+    if (foneLimpo.length === 0 && !avisoSemTelefone) {
+      setAvisoSemTelefone(true);
+      return;
+    }
+    await executarGravacao();
+  }
   return (
     <AppShell titulo="Registro de Receita" breadcrumb="Receita > Novo Registro">
       <div className="grid max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-3">
@@ -486,7 +561,9 @@ export default function RegistroReceitaPage() {
               className="flex w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/60 p-8 text-center transition hover:border-cyan-500 hover:bg-cyan-50/30"
             >
               <Upload className="mb-2 h-6 w-6 text-slate-400" />
-              <span className="text-sm font-medium text-slate-700">Enviar foto ou escanear receita</span>
+              <span className="text-sm font-medium text-slate-700">
+                Enviar foto ou escanear receita
+              </span>
               <span className="mt-1 text-xs text-slate-500">
                 A IA extrai CRM, data, medicamento e preenche os campos ao lado
               </span>
@@ -535,7 +612,6 @@ export default function RegistroReceitaPage() {
                 </li>
                 <li>{resultadoOcr.dataPrescricao || 'Não identificada'}</li>
               </ul>
-              <p className="text-slate-500">Confira os campos preenchidos ao lado antes de gravar.</p>
             </div>
           )}
         </aside>
@@ -565,7 +641,10 @@ export default function RegistroReceitaPage() {
             <h2 className="text-sm font-semibold text-slate-800">Medicamento e Dispensação</h2>
 
             <div>
-              <label htmlFor="busca-medicamento" className="block text-xs font-medium text-slate-600">
+              <label
+                htmlFor="busca-medicamento"
+                className="block text-xs font-medium text-slate-600"
+              >
                 Digitar Medicamento, Substância ou Lote (FEFO) *
               </label>
               <div className="relative mt-1">
@@ -599,10 +678,12 @@ export default function RegistroReceitaPage() {
                             (item.id === form.loteId ? 'bg-cyan-50/70' : '')
                           }
                         >
-                          <span className="block font-semibold text-slate-800">{item.nomeComercial}</span>
+                          <span className="block font-semibold text-slate-800">
+                            {item.nomeComercial}
+                          </span>
                           <span className="text-slate-500">
-                            {item.principioAtivo} • Lote {item.numeroLote} • Val: {item.validade} • Saldo:{' '}
-                            {item.saldo}
+                            {item.principioAtivo} • Lote {item.numeroLote} • Val: {item.validade} •
+                            Saldo: {item.saldo}
                           </span>
                         </li>
                       ))
@@ -621,8 +702,8 @@ export default function RegistroReceitaPage() {
                   </span>
                 </div>
                 <p>
-                  Substância: {lote.principioAtivo} | Lote: {lote.numeroLote} | Validade: {lote.validade} |
-                  Saldo: {lote.saldo}
+                  Substância: {lote.principioAtivo} | Lote: {lote.numeroLote} | Validade:{' '}
+                  {lote.validade} | Saldo: {lote.saldo}
                 </p>
               </div>
             )}
@@ -641,7 +722,9 @@ export default function RegistroReceitaPage() {
 
           <section className={CARTAO + ' space-y-4'}>
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-800">Dados da Receita e Prescritor</h2>
+              <h2 className="text-sm font-semibold text-slate-800">
+                Dados da Receita e Prescritor
+              </h2>
               {sugestoesPrescritor.length > 0 && (
                 <span className="text-xs text-cyan-700">
                   {sugestoesPrescritor.length} prescritor(es) encontrado(s)
@@ -735,37 +818,74 @@ export default function RegistroReceitaPage() {
                 </span>
               )}
             </div>
-
             <div className="relative">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <label className="text-xs font-medium text-slate-600">
-                  Nome Completo (digite p/ buscar)
+                  Nome Completo (digite p/ buscar) *
                   <input
                     type="text"
-                    autoComplete="off"
                     {...campo('compradorNome')}
+                    autoComplete="off"
                     onFocus={() => setMostrarSugestoesComp(true)}
                     onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
                   />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  RG / Órgão
+                  RG / Órgão *
                   <input type="text" {...campo('compradorDoc')} />
                 </label>
                 <label className="text-xs font-medium text-slate-600">
                   CPF (digite p/ buscar)
                   <input
                     type="text"
-                    autoComplete="off"
                     {...campo('compradorCpf')}
+                    autoComplete="off"
                     onFocus={() => setMostrarSugestoesComp(true)}
                     onBlur={() => setTimeout(() => setMostrarSugestoesComp(false), 180)}
                   />
                 </label>
+                <label className="text-xs font-medium text-slate-600">
+                  CEP
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    {...campo('compradorCep')}
+                    onChange={(e) => {
+                      const value = formatarCep(e.target.value);
+                      setForm((atual) => ({ ...atual, compradorCep: value }));
+                    }}
+                  />
+                </label>
+                <div className="sm:col-span-2">
+                  <label className="text-xs font-medium text-slate-600">
+                    Endereço / Logradouro
+                    <input type="text" {...campo('compradorEndereco')} />
+                  </label>
+                </div>
+                <label className="text-xs font-medium text-slate-600">
+                  Cidade
+                  <input type="text" {...campo('compradorCidade')} />
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  Estado (UF)
+                  <input type="text" {...campo('compradorUf')} maxLength={2} />
+                </label>
+                <label className="text-xs font-medium text-slate-600">
+                  Telefone (DDD + 9 ou 8 dígitos)
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    {...campo('compradorTelefone')}
+                    onChange={(e) => {
+                      const value = formatarTelefone(e.target.value);
+                      setForm((atual) => ({ ...atual, compradorTelefone: value }));
+                      setAvisoSemTelefone(false);
+                    }}
+                  />
+                </label>
               </div>
-
               {mostrarSugestoesComp && sugestoesComprador.length > 0 && (
-                <ul className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
+                <ul className="absolute top-16 z-10 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg">
                   {sugestoesComprador.map((comp) => (
                     <li
                       key={comp.id}
@@ -844,6 +964,39 @@ export default function RegistroReceitaPage() {
                 )}
               </div>
             </section>
+          )}
+
+          {avisoSemTelefone && (
+            <div
+              role="alert"
+              className="flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"
+            >
+              <PhoneOff className="h-5 w-5 shrink-0" />
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">Cadastro sem número de telefone</p>
+                <p className="text-xs">
+                  O campo telefone do comprador não foi preenchido. Deseja prosseguir com o registro
+                  mesmo assim?
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAvisoSemTelefone(false)}
+                    className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
+                  >
+                    Voltar e preencher telefone
+                  </button>
+                  <button
+                    type="button"
+                    onClick={executarGravacao}
+                    disabled={enviando}
+                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    {enviando ? 'Registrando...' : 'Sim, prosseguir sem telefone'}
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
 
           <div className="flex justify-end gap-3">

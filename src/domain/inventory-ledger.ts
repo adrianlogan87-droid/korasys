@@ -128,6 +128,10 @@ export class InventoryLedgerService {
       compradorOrgaoEmissor?: string;
       compradorUfDoc?: string;
       compradorEndereco?: string;
+    compradorCep?: string;
+    compradorCidade?: string;
+    compradorUf?: string;
+    compradorTelefone?: string;
     };
     itens: Array<{
       loteEstoqueId: string;
@@ -227,6 +231,10 @@ export class InventoryLedgerService {
           orgaoEmissor: params.receita.compradorOrgaoEmissor ?? null,
           ufDocumento: params.receita.compradorUfDoc ?? null,
           endereco: params.receita.compradorEndereco ?? null,
+        cep: params.receita.compradorCep ?? null,
+        cidade: params.receita.compradorCidade ?? null,
+        uf: params.receita.compradorUf ?? null,
+        telefone: params.receita.compradorTelefone ?? null,
         },
       });
 

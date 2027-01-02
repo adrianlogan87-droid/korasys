@@ -776,7 +776,7 @@ export default function RegistroReceitaPage() {
                   </select>
                 </label>
                 <label className="text-xs font-medium text-slate-600">
-                  Número do Conselho (digite p/ buscar)
+                  Número Conselho (busca)
                   <input
                     type="text"
                     autoComplete="off"
